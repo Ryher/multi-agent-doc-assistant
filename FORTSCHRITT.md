@@ -5,12 +5,10 @@ geprüft wurde, was dabei zu verstehen ist, Abweichungen von der SPEC und offene
 
 ## Für dich offen
 
-- [ ] **Virtualisierung im BIOS einschalten** – Docker ist installiert, startet aber nicht, weil
-      sie aus ist (geprüft: `VirtualizationFirmwareEnabled = False`). Bei deinem Board
-      (MSI B450M PRO-VDH MAX, Ryzen 5 3600): beim Start **Entf** drücken → **F7** (Advanced) →
-      **OC** → **Advanced CPU Configuration** → **SVM Mode = Enabled** → **F10** speichern.
-      Nötig für Phase 7 (`docker compose`); bis dahin nutzen wir Qdrant als Windows-Programm.
-- [x] `.env` mit `ANTHROPIC_API_KEY` angelegt
+- [x] Virtualisierung (SVM) im BIOS eingeschaltet, Docker läuft
+- [x] `.env` mit `ANTHROPIC_API_KEY` und `API_KEY` angelegt
+- [ ] Optional: API-Guthaben aufladen, falls du die v2-Prompt-Ideen (Phase 8) messen willst
+  (ein voller Eval-Lauf kostet ~2,50 $)
 - [x] Git-Remote angelegt: https://github.com/Ryher/multi-agent-doc-assistant (Phase 0 gepusht)
 
 ## Arbeitsweise
@@ -25,13 +23,63 @@ geprüft wurde, was dabei zu verstehen ist, Abweichungen von der SPEC und offene
 
 ## Als Nächstes
 
-- **In Arbeit:** voller Eval-Lauf (Phase 8) gegen den Docker-Stack
-- Eval-Code (Phase 8) ist fertig und getestet, der echte Lauf folgt gegen den Docker-Stack.
-  Metriken, die er misst: Belegseite unter den Top 5 · Belegseite überhaupt gefunden · richtiges
-  Dokument · Belegseite tatsächlich zitiert · Antwort korrekt (Haiku als Richter vergleicht mit der
-  Referenzantwort) · Belegquote · korrektes „nicht gefunden“ · Tokens und geschätzte Kosten.
-- Danach: BIOS-Neustart (SVM) → Phase 7 – Docker inkl. Erstindexierung aller 12 Berichte →
-  voller Eval-Lauf gegen den Docker-Stack
+- **In Arbeit:** Phase 9 – Abschluss (README, offener Punkt „abgebrochene Frage“, Endkontrolle)
+
+---
+
+## Phase 8 – Eval ✅ (2026-12-15)
+
+Voller Lauf gegen den Docker-Stack: **52 FinanceBench-Fragen + 3 unbeantwortbare Zusatzfragen**,
+55/55 ohne Fehler, Kosten ~2,44 $, Ø 16,5 s pro Frage (Median 11,9 s), Ø 2,8 Suchaufrufe.
+
+| Metrik | Ergebnis | Ziel |
+|---|---|---|
+| **Belegseite gefunden** (Retrieval-Trefferquote laut SPEC) | **84,6 %** | ≥ 70 % ✅ |
+| Belegseite unter den 5 bestbewerteten Treffern (streng) | 61,5 % | – |
+| Richtiges Dokument gefunden | 100 % | – |
+| Belegseite in der Antwort zitiert | 76,9 % | – |
+| **Antwort korrekt** (Haiku als Richter, Vergleich mit Referenz) | **65,4 %** | – |
+| Antwort korrekt oder teilweise korrekt | 84,6 % | – |
+| Antwort als belegt bewertet (`grounded`) | 88,5 % | – |
+| **Unbeantwortbare Fragen → „nicht gefunden“** | **3/3 = 100 %** | ✅ |
+
+Nach Fragetyp: *novel-generated* (offene Fragen) 81 % korrekt, *domain-relevant* (Analystenfragen
+wie „Ist X kapitalintensiv?“) 61 %, *metrics-generated* (reine Kennzahlen, nur 3 Fragen) 33 %.
+
+### Woran es scheitert (18 nicht ganz korrekte Antworten)
+- **13× war die richtige Seite gefunden** – das Problem lag beim Auswerten, nicht beim Suchen:
+  - Kennzahl nicht berechnet, weil *ein* Eingangswert fehlte (z. B. Capex aus der
+    Kapitalflussrechnung wurde nicht gezielt gesucht) → „kann ich nicht berechnen“
+  - Ja/Nein-Analystenfragen mit weicher Antwort („moderat“) statt klarem Ja/Nein
+  - Andere, aber vertretbare Kennzahl-Definition (Lagerumschlag mit Durchschnitts- statt
+    Endbestand) → Richter wertet „teilweise“
+- **5× wurde die Belegseite nicht gefunden** – meist Tabellen, deren Zahlen `pypdf` ohne
+  Spaltenbezug ausgibt (einmal z. B. vertauschte Vorzeichen beim Steuersatz).
+- 1 Frage nennt gar keine Firma (FinanceBench setzt voraus, dass man das Dokument kennt) – der
+  Assistent hat eine andere Firma gewählt. Das ist eher eine Eigenheit des Datensatzes.
+
+### Zum Verstehen
+- **Warum zwei Treffer-Metriken?** Der Recherche-Agent sucht oft mehrmals mit verschiedenen
+  Formulierungen. Die SPEC-Metrik fragt: „War die Belegseite irgendwo in den gefundenen Stellen?“
+  (84,6 %). Die strenge Variante fragt, ob sie unter den 5 *bestbewerteten* aller Funde war –
+  Scores aus verschiedenen Suchanfragen sind aber nicht direkt vergleichbar, darum ist sie nur
+  ein Zusatzwert.
+- **LLM als Richter:** Haiku vergleicht jede Antwort mit der Referenzantwort und urteilt
+  korrekt / teilweise / falsch, mit Begründung. Das ist günstig und skaliert, aber selbst nicht
+  fehlerfrei – die Begründungen im JSON-Bericht lassen sich stichprobenartig prüfen.
+- **Einordnung:** Im FinanceBench-Paper scheiterte GPT-4-Turbo mit einfachem RAG an rund 80 % der
+  Fragen. Nicht direkt vergleichbar – wir haben 12 statt 360 Berichte im Index, das macht die
+  Suche viel leichter –, aber es zeigt, wie schwer der Datensatz ist.
+
+### Bewusst nicht gemacht
+Ich hatte Prompt-Verbesserungen für die Rechenfragen entworfen (jeden Eingangswert einer Kennzahl
+gezielt in der passenden Bilanz/GuV/Kapitalflussrechnung suchen; Kennzahl berechnen, statt wegen
+anderer Bezeichnungen abzubrechen; Ja/Nein-Fragen mit klarem Ja/Nein beginnen). Für einen
+Vergleichslauf reichte das API-Guthaben nicht – deshalb sind sie **zurückgenommen** und als
+v2-Idee notiert. So stimmen Code und gemessene Zahlen überein.
+
+Den vollständigen Bericht schreibt `uv run python -m eval.run` nach `eval/results/` (nicht im
+Repo, weil er FinanceBench-Inhalte enthält).
 
 ---
 

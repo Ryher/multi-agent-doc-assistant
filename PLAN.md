@@ -160,7 +160,9 @@ aus SPEC §10.
 - [x] `eval/extra_questions.yaml` mit 3 unbeantwortbaren Fragen
 - [x] `eval/run.py`: FinanceBench-Fragen + Zusatzfragen durch den Graphen, Metriken laut
       SPEC §9.2 (inkl. LLM-Richter), `--limit N`, Tabelle + JSON
-- [ ] Ersten Lauf auswerten; bei Trefferquote < 0,7 Chunking/`top_k`/Prompts anpassen
+- [x] Ersten Lauf auswerten; bei Trefferquote < 0,7 Chunking/`top_k`/Prompts anpassen
+      (Trefferquote 0,846 → keine Anpassung nötig; Prompt-Ideen für die Antwortqualität als v2 notiert,
+      zweiter Lauf aus Budgetgründen nicht gemacht)
 
 **Fertig wenn:** Retrieval-Trefferquote@5 ≥ 0,7, Ergebnis-JSON abgelegt.
 

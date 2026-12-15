@@ -324,6 +324,9 @@ LOG_LEVEL=INFO
   Dokumente **nicht** beantworten (Erwartung: „nicht gefunden"), in `eval/extra_questions.yaml`.
 - `python -m eval.run` läuft gegen die echte Umgebung (Claude + laufendes Qdrant) und misst:
   - **Retrieval-Trefferquote@5:** Anteil der Fragen, bei denen die Belegseite in `evidence` ist
+    (jede Suche liefert die Top 5; `evidence` sammelt alle Suchen eines Turns). Zusätzlich
+    gemessen und strenger: Belegseite unter den 5 bestbewerteten Einträgen der gesammelten
+    `evidence` sowie „Belegseite in der Antwort zitiert“.
   - **Antwortkorrektheit:** LLM-Richter (Haiku) vergleicht Antwort mit Referenzantwort
   - **Belegquote:** Anteil der Antworten mit `grounded=true`
   - korrektes „nicht gefunden" bei den eigenen Zusatzfragen
@@ -400,4 +403,5 @@ Diese Punkte waren nicht abgefragt; ich habe sie festgelegt:
 | 2026-12-15 | Phase 5: API ohne `API_KEY` geschlossen (503), Validierung, ein Turn pro Thread, Keep-alive/Abbruch, `/health`-Format (§7) |
 | 2026-12-15 | Phase 7: MCP-Port 8001 an `127.0.0.1` veröffentlicht (Eval, lokale MCP-Clients) (§3) |
 | 2026-12-15 | Frühere Antworten gehen ohne `[n]`-Marker an die Modelle (Nummern zeigten auf alte Belegliste) |
+| 2026-12-15 | Phase 8: Eval-Lauf 1 erfüllt Kriterium 8 (0,846). Prompt-Verbesserungen für Rechenfragen entworfen, aber zurückgenommen, weil das Budget für einen Vergleichslauf fehlte – nur Gemessenes bleibt im Code |
 | 2026-12-15 | Lokal (außerhalb Docker) `127.0.0.1` statt `localhost` in URLs: unter Windows kostet `localhost` ~2 s pro Anfrage (IPv6-Fehlversuch) |
