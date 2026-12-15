@@ -5,8 +5,12 @@ geprüft wurde, was dabei zu verstehen ist, Abweichungen von der SPEC und offene
 
 ## Für dich offen
 
-- [ ] Docker Desktop installieren (nötig ab Phase 2 für Qdrant, Phase 7 für `docker compose`)
-- [ ] `.env` im Projektordner anlegen mit `ANTHROPIC_API_KEY=...` (nötig ab Phase 4)
+- [ ] **Virtualisierung im BIOS einschalten** – Docker ist installiert, startet aber nicht, weil
+      sie aus ist (geprüft: `VirtualizationFirmwareEnabled = False`). Bei deinem Board
+      (MSI B450M PRO-VDH MAX, Ryzen 5 3600): beim Start **Entf** drücken → **F7** (Advanced) →
+      **OC** → **Advanced CPU Configuration** → **SVM Mode = Enabled** → **F10** speichern.
+      Nötig für Phase 7 (`docker compose`); bis dahin nutzen wir Qdrant als Windows-Programm.
+- [x] `.env` mit `ANTHROPIC_API_KEY` angelegt
 - [x] Git-Remote angelegt: https://github.com/Ryher/multi-agent-doc-assistant (Phase 0 gepusht)
 
 ## Arbeitsweise
@@ -21,8 +25,47 @@ geprüft wurde, was dabei zu verstehen ist, Abweichungen von der SPEC und offene
 
 ## Als Nächstes
 
-- Phase 2 – Ingestor und Phase 3 – MCP-Server (parallel), danach echter Test von Phase 4 mit `ask.py`
-- (Pause für deinen Neustart wegen Docker – Stand ist komplett committet und gepusht.)
+- **In Arbeit:** Phase 2 – Ingestor
+- Danach: echter Test von Phase 4 mit `ask.py` (Claude + MCP), dann Phase 5 – API
+
+---
+
+## Phase 3 – MCP-Server ✅ (2026-12-15)
+
+### Gebaut
+- [src/assistant/mcp_server/server.py](src/assistant/mcp_server/server.py): MCP-Server `mcp-docs`
+  mit den Tools `search_documents` und `list_documents` plus `GET /health`
+- [src/assistant/mcp_server/__main__.py](src/assistant/mcp_server/__main__.py): Start mit
+  `uv run python -m assistant.mcp_server` (wartet auf Qdrant, wärmt das Modell auf)
+- [scripts/mcp_smoke.py](scripts/mcp_smoke.py): externer Test-Client über HTTP
+
+### Geprüft
+22 MCP-Tests + alle Graph-Tests grün. Dazu ein Test, der echte MCP-Tool-Ergebnisse durch den
+LangChain-Adapter in den Recherche-Knoten schickt – beweist, dass Phase 3 und Phase 4
+zusammenpassen. Manuell gegen echtes Qdrant mit dem Ulta-Beauty-Bericht:
+
+```
+search_documents("Ulta Beauty net sales fourth quarter fiscal 2023", top_k=4): 4 Treffer
+  0.831  ULTABEAUTY_2023Q4_EARNINGS.pdf, Seite 1: … Net Sales of $3.2 Billion …
+  0.717  ULTABEAUTY_2023Q4_EARNINGS.pdf, Seite 6: Consolidated Statements of Income …
+GET /health -> 200 {"status":"ok","qdrant":"ok","collection":"company_docs"}
+```
+
+### Zum Verstehen
+- **Was ein MCP-Server konkret anbietet:** Für jedes Tool Name, Beschreibung und JSON-Schema
+  der Parameter (z. B. `top_k` zwischen 1 und 20). Claude liest genau diese Beschreibung und
+  entscheidet daraus, wann und wie es das Tool aufruft – deshalb steht darin, dass der Korpus
+  aus englischen Finanzberichten besteht und Anfragen Firma, Kennzahl und Zeitraum nennen sollen.
+- **Zwei Antwortformen:** Das Tool liefert die Treffer einmal als Text (das liest Claude) und
+  einmal als strukturierte Daten (die liest unser Code, um Quellen und Seiten sauber zu übernehmen).
+- **Zustandslos:** Jeder Tool-Aufruf ist unabhängig, der Server merkt sich nichts zwischen
+  Aufrufen. Das macht ihn einfach und beliebig neu startbar.
+- **Wiederverwendbar:** Derselbe Server ließe sich in Claude Desktop oder Claude Code eintragen –
+  dann könntest du dort direkt in den Finanzberichten suchen.
+
+### Abweichungen (SPEC §6, §12)
+Rückgabeformat, zustandsloses HTTP und `/health` festgelegt. Unter Windows lokal immer
+`127.0.0.1` statt `localhost` verwenden (sonst ~2 s Verzögerung pro Anfrage).
 
 ---
 

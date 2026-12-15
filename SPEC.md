@@ -202,6 +202,15 @@ bedeutet: Collection löschen und neu indexieren.
 
 - Tool-Beschreibungen sind so geschrieben, dass ein LLM sie ohne weiteren Kontext korrekt nutzt.
 - Der Server macht selbst keine LLM-Aufrufe, nur lokale Embeddings für die Suchanfrage.
+- Rückgabe: `structuredContent = {"result": [...]}` plus genau ein Textblock mit derselben Liste
+  als JSON (bei leerem Ergebnis stattdessen ein Hinweistext, z. B. Dateiname mit
+  `list_documents` prüfen). Unbekannte `source` → leere Liste, kein Fehler.
+- Streamable HTTP läuft zustandslos (`stateless_http=True`) unter `/mcp`, gebunden an
+  `0.0.0.0:8001` (bei `127.0.0.1` würde FastMCPs DNS-Rebinding-Schutz den Docker-Hostnamen
+  `mcp-docs` ablehnen).
+- `GET /health` → 200 `{"status":"ok","qdrant":"ok","collection":...}`, sonst 503 – für den
+  Docker-Healthcheck. Beim Start wartet der Server bis zu 60 s auf Qdrant und wärmt das
+  Embedding-Modell einmal auf.
 
 ## 7. API und UI
 
@@ -356,3 +365,5 @@ Diese Punkte waren nicht abgefragt; ich habe sie festgelegt:
 | 2026-12-15 | Phase 4: State-Feld `grounded`; nur finale Antwort in der Historie, mit Quellen in `additional_kwargs` (§4.3) |
 | 2026-12-15 | Phase 4: Structured Output per `json_schema`; Recherche erzwingt mindestens eine Suche (§4.3, §4.4) |
 | 2026-12-15 | Phase 6: Client erzeugt `thread_id`; Antwortformate von `/api/threads/{id}` und `/api/documents` festgelegt (§7.1) |
+| 2026-12-15 | Phase 3: MCP-Rückgabeformat, zustandsloses HTTP, `/health` am MCP-Server (§6) |
+| 2026-12-15 | Lokal (außerhalb Docker) `127.0.0.1` statt `localhost` in URLs: unter Windows kostet `localhost` ~2 s pro Anfrage (IPv6-Fehlversuch) |

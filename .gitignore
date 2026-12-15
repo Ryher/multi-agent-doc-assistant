@@ -38,3 +38,6 @@ Thumbs.db
 
 # Claude Code: lokale Einstellungen
 .claude/settings.local.json
+
+# Qdrant-Windows-Binary legt diese Datei ins Arbeitsverzeichnis
+.qdrant-initialized

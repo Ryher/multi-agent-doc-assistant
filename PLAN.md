@@ -94,12 +94,13 @@ die tatsächliche Indexierdauer auf CPU messen und notieren).
 
 ## Phase 3 – MCP-Server
 
-- [ ] `mcp_server/server.py`: FastMCP, Streamable HTTP auf Port 8001, Tools laut SPEC §6
-- [ ] Gute Tool-Beschreibungen und Parametervalidierung (`top_k` 1–20)
-- [ ] Tests über In-Process-MCP-Client
-- [ ] Manuell: Verbindung mit MCP Inspector
+- [x] `mcp_server/server.py`: FastMCP, Streamable HTTP auf Port 8001, Tools laut SPEC §6
+- [x] Gute Tool-Beschreibungen und Parametervalidierung (`top_k` 1–20)
+- [x] Tests über In-Process-MCP-Client
+- [x] Manuell: Verbindung über HTTP mit einem MCP-Client (Python-SDK; der MCP Inspector bräuchte
+      Node.js, das hier nicht installiert ist)
 
-**Fertig wenn:** Inspector listet beide Tools und `search_documents` liefert Treffer mit Seite.
+**Fertig wenn:** Ein externer MCP-Client listet beide Tools und `search_documents` liefert Treffer mit Seite.
 
 ## Phase 4 – Agenten-Graph
 

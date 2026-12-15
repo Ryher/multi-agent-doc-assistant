@@ -44,4 +44,7 @@ uv run python -m eval.run --limit 10     # Eval gegen echte Dienste (kostet API-
   Dateievents). Pfade mit `pathlib`.
 - `.env` enthält den Anthropic-Key: Hooks blockieren jeden Zugriff darauf – nicht umgehen.
 - Embedding-Dimension (768) muss zur Qdrant-Collection passen; Modellwechsel = neu indexieren.
+- Lokal `127.0.0.1` statt `localhost` in URLs (Windows: `localhost` kostet ~2 s pro Anfrage).
+- Ohne Docker: Qdrant als Windows-Binary unter `.cache/qdrant-bin*/` (Env-Vars `QDRANT__SERVICE__HTTP_PORT`,
+  `QDRANT__STORAGE__STORAGE_PATH`); es legt `.qdrant-initialized` ins Arbeitsverzeichnis – nicht committen.
 - LangChain/LangGraph/MCP-APIs ändern sich schnell: im Zweifel die installierte Version prüfen.
