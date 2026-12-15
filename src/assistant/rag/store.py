@@ -7,7 +7,7 @@ indexing the same document again overwrites its points instead of duplicating th
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -128,18 +128,27 @@ class DocumentStore:
 
     # --- writing ------------------------------------------------------------------------------
 
-    def upsert_document(self, source: str, file_hash: str, chunks: Sequence[Chunk]) -> int:
+    def upsert_document(
+        self,
+        source: str,
+        file_hash: str,
+        chunks: Sequence[Chunk],
+        *,
+        progress: Callable[[int, int], None] | None = None,
+    ) -> int:
         """Index all chunks of one document; replaces a previous version of the same `source`.
 
         Points are overwritten via their deterministic IDs; leftover chunks of an older, longer
         version (higher `chunk_index`) are deleted afterwards. `file_hash` and `indexed_at` are
         written to all points only at the very end, so an interrupted run never looks like a
         complete index of the new file (`get_file_hash` then differs and triggers re-indexing).
+        `progress(done, total)` is called after each embedded batch (for logging long runs).
         Returns the number of chunks.
         """
         if any(chunk.source != source for chunk in chunks):
             raise ValueError(f"all chunks must belong to source {source!r}")
 
+        done = 0
         for batch in _batched(chunks, self.batch_size):
             vectors = self.embedder.embed_documents([chunk.text for chunk in batch])
             points = [
@@ -158,6 +167,9 @@ class DocumentStore:
                 for chunk, vector in zip(batch, vectors, strict=True)
             ]
             self.client.upsert(self.collection, points=points, wait=True)
+            done += len(batch)
+            if progress is not None:
+                progress(done, len(chunks))
 
         stale = models.Filter(
             must=[

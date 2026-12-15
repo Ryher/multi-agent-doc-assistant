@@ -165,6 +165,17 @@ selbst mit der letzten Nutzerfrage. Beides zählt zum Limit von 3 Aufrufen.
 - Indexieren ersetzt ein Dokument immer komplett (übrig gebliebene Chunks einer längeren alten
   Fassung werden gelöscht). `file_hash` wird erst geschrieben, wenn alle Chunks drin sind – ein
   abgebrochener Lauf wird beim nächsten Abgleich also wiederholt.
+- **Entprellen genauer:** Größe und Änderungszeit müssen über zwei Prüfungen im Abstand von
+  mindestens `WATCH_POLL_SECONDS` gleich bleiben; jede neue Änderung startet die Wartezeit neu.
+  Von Windows noch gesperrte Dateien (`PermissionError`) werden bis zu 5-mal erneut versucht.
+- **Kaputte neue Fassung:** Lässt sich eine geänderte Datei nicht lesen, wird die alte indexierte
+  Fassung gelöscht – der Index antwortet nie aus Inhalten, die so nicht mehr auf der Platte liegen.
+- **Fehlender Ordner:** Existiert `DOCS_DIR` nicht (z. B. Mount fehlt), bricht der Abgleich ab,
+  statt den ganzen Index zu leeren.
+- **Start-Reihenfolge:** Der Watcher macht seinen ersten Schnappschuss vor dem Start-Abgleich,
+  damit Dateien, die während der langen Erstindexierung dazukommen, nicht verloren gehen.
+- **Fortschritt:** Große Dateien loggen alle 15 s Stand, Prozent und Restzeit.
+- **Exit-Codes** von `--once`: 0 ok, 1 mind. eine Datei fehlgeschlagen, 2 Setup-Problem, 130 Abbruch.
 - **Dauer:** Auf der CPU braucht `bge-base` ca. 0,15 s pro Chunk (≈ 0,75 s pro Berichtsseite).
   Die erste Indexierung aller 12 Berichte (~2 200 Seiten) dauert daher ~20–25 Minuten; danach
   liegt alles im Qdrant-Volume, Neustarts indexieren nichts neu.
@@ -366,4 +377,5 @@ Diese Punkte waren nicht abgefragt; ich habe sie festgelegt:
 | 2026-12-15 | Phase 4: Structured Output per `json_schema`; Recherche erzwingt mindestens eine Suche (§4.3, §4.4) |
 | 2026-12-15 | Phase 6: Client erzeugt `thread_id`; Antwortformate von `/api/threads/{id}` und `/api/documents` festgelegt (§7.1) |
 | 2026-12-15 | Phase 3: MCP-Rückgabeformat, zustandsloses HTTP, `/health` am MCP-Server (§6) |
+| 2026-12-15 | Phase 2: Entprell-Regel, Umgang mit gesperrten/kaputten Dateien und fehlendem Ordner, Exit-Codes (§5.1) |
 | 2026-12-15 | Lokal (außerhalb Docker) `127.0.0.1` statt `localhost` in URLs: unter Windows kostet `localhost` ~2 s pro Anfrage (IPv6-Fehlversuch) |

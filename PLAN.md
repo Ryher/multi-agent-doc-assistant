@@ -81,12 +81,13 @@ FinanceBench-Bericht mit echtem `bge-base` indexiert, Suche nach einer Eval-Frag
 
 ## Phase 2 – Ingestor
 
-- [ ] `ingest/pipeline.py`: `index_file` (Hash vergleichen, ggf. alte Chunks löschen),
+- [x] `ingest/pipeline.py`: `index_file` (Hash vergleichen, ggf. alte Chunks löschen),
       `remove_file`, `reconcile(docs_dir)` (Platte vs. Index)
-- [ ] `ingest/watcher.py`: PollingObserver, Entprellen über stabile Dateigröße,
+- [x] `ingest/watcher.py`: PollingObserver, Entprellen über stabile Dateigröße,
       Umbenennen = löschen + neu, Fehler pro Datei loggen und weitermachen
-- [ ] `python -m assistant.ingest [--once]`
-- [ ] Tests: Reconcile-Fälle (neu/geändert/gelöscht), Entprellen, kaputtes PDF stoppt nichts
+- [x] `python -m assistant.ingest [--once]`
+- [x] Tests: Reconcile-Fälle (neu/geändert/gelöscht), Entprellen, kaputtes PDF stoppt nichts
+- [x] Manuell gegen Qdrant (Windows-Binary statt Docker): hinzufügen, löschen, verschieben
 
 **Fertig wenn:** Gegen ein lokales Qdrant (`docker run qdrant/qdrant`) und echte Embeddings
 landet eine hineinkopierte PDF im Index (manuell geprüft; bei 10-K-Berichten mit 100+ Seiten

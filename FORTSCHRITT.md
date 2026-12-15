@@ -25,8 +25,48 @@ geprüft wurde, was dabei zu verstehen ist, Abweichungen von der SPEC und offene
 
 ## Als Nächstes
 
-- **In Arbeit:** Phase 2 – Ingestor
-- Danach: Phase 5 – API
+- **In Arbeit:** Phase 5 – API
+- Danach: Phase 7 – Docker (braucht SVM im BIOS), Phase 8 – Eval
+
+---
+
+## Phase 2 – Ingestor ✅ (2026-12-15)
+
+### Gebaut
+- [src/assistant/ingest/pipeline.py](src/assistant/ingest/pipeline.py): eine Datei indexieren /
+  entfernen, Abgleich Ordner ↔ Index
+- [src/assistant/ingest/watcher.py](src/assistant/ingest/watcher.py): beobachtet den Ordner und
+  arbeitet Änderungen nacheinander ab
+- [src/assistant/ingest/__main__.py](src/assistant/ingest/__main__.py): `uv run python -m assistant.ingest [--once]`
+
+### Geprüft
+46 neue Tests (Gesamtsuite 179 grün). Manuell gegen ein echtes Qdrant:
+
+| Aktion im Ordner | Ergebnis |
+|---|---|
+| Neustart, nichts geändert | Abgleich in 0,0 s, nichts neu indexiert (Hash gleich) |
+| Best-Buy-10-Q hineinkopiert (30 Seiten) | nach **30 s** suchbar (10 s Erkennen + Warten, 20 s Indexieren) |
+| Ulta-Bericht gelöscht | nach 4 s aus dem Index verschwunden |
+| Datei in Unterordner verschoben | alter Eintrag weg, neuer als `sub/bb.pdf` da |
+| Strg+Pause | „stoppe nach der aktuellen Datei“, sauber beendet |
+
+### Zum Verstehen
+- **Polling statt Events:** Normalerweise meldet das Betriebssystem „Datei geändert“. Über
+  Docker-Bind-Mounts unter Windows kommen diese Meldungen nicht an – deshalb schaut der Watcher
+  alle 5 s selbst nach (Polling). Etwas langsamer, dafür zuverlässig.
+- **Entprellen:** Beim Kopieren eines großen PDFs sieht der Watcher die Datei schon, während sie
+  noch wächst. Würde er sofort indexieren, läse er ein halbes PDF. Deshalb wartet er, bis Größe
+  und Änderungszeit zweimal hintereinander gleich sind.
+- **Hash statt Datum:** Ob eine Datei „neu“ ist, entscheidet ihr SHA-256-Fingerabdruck, nicht das
+  Änderungsdatum. Kopiert man dieselbe Datei nochmal hinein, wird nichts neu berechnet.
+- **Ein Arbeiter, eine Warteschlange:** Alle Änderungen landen in einer Schlange und werden
+  nacheinander abgearbeitet – so schreiben nie zwei Vorgänge gleichzeitig dasselbe Dokument.
+- **Lieber nichts als Falsches:** Ist die neue Fassung einer Datei kaputt, wird die alte aus dem
+  Index entfernt. Sonst würde der Assistent aus einem Stand zitieren, den es so nicht mehr gibt.
+
+### Abweichungen (SPEC §5.1, §12)
+Entprell-Regel präzisiert, gesperrte/kaputte Dateien, fehlender Ordner, Exit-Codes.
+Kleine Erweiterung in `store.py`: Fortschritts-Rückmeldung beim Einbetten großer Dateien.
 
 ---
 
