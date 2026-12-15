@@ -246,6 +246,16 @@ Festgelegt beim Bau der UI (Phase 6):
 - **`GET /api/documents`** liefert eine Liste `[{source, pages, chunks, indexed_at}]`.
 - `index.html` nutzt relative Pfade (`api/chat`), funktioniert also auch unter einem Unterpfad.
 
+Festgelegt beim Bau der API (Phase 5):
+- Ist `API_KEY` auf dem Server nicht gesetzt, antworten alle `/api/*`-Routen mit **503** – die
+  API ist nie versehentlich offen.
+- `thread_id` muss `[A-Za-z0-9_.:-]{1,128}` entsprechen, `message` 1–8000 Zeichen; leere
+  `thread_id` gilt als fehlend.
+- Pro Thread läuft höchstens ein Turn gleichzeitig; eine parallele Anfrage bekommt ein `error`-Event.
+- `GET /health` → `{status: "ok"|"degraded", api, mcp, qdrant, collection?}`, 503 wenn degraded.
+- Ist der MCP-Server beim Start nicht erreichbar, wartet die API bis zu 60 s und beendet sich
+  dann (Neustart übernimmt Docker), statt ohne Tools zu laufen.
+
 ### 7.2 SSE-Ereignisse von `/api/chat`
 
 | Event | Daten | Bedeutung |
@@ -256,6 +266,10 @@ Festgelegt beim Bau der UI (Phase 6):
 | `sources` | `[{n, source, page, text}]` | Belege zu den `[n]`-Markierungen |
 | `done` | `{thread_id, grounded}` | Ende; `grounded=false` → UI zeigt Hinweis |
 | `error` | `{message}` | Fehler, Stream endet |
+
+`sources` kommt nur, wenn es Belege gibt (nicht beim direkten Weg). Die zweite Recherche-Runde
+meldet „Suche weitere Belege …“. Nach 15 s Stille sendet der Server einen `: keep-alive`-Kommentar;
+trennt der Client die Verbindung, wird der Graph-Lauf abgebrochen.
 
 ### 7.3 Chat-UI
 
@@ -378,4 +392,5 @@ Diese Punkte waren nicht abgefragt; ich habe sie festgelegt:
 | 2026-12-15 | Phase 6: Client erzeugt `thread_id`; Antwortformate von `/api/threads/{id}` und `/api/documents` festgelegt (§7.1) |
 | 2026-12-15 | Phase 3: MCP-Rückgabeformat, zustandsloses HTTP, `/health` am MCP-Server (§6) |
 | 2026-12-15 | Phase 2: Entprell-Regel, Umgang mit gesperrten/kaputten Dateien und fehlendem Ordner, Exit-Codes (§5.1) |
+| 2026-12-15 | Phase 5: API ohne `API_KEY` geschlossen (503), Validierung, ein Turn pro Thread, Keep-alive/Abbruch, `/health`-Format (§7) |
 | 2026-12-15 | Lokal (außerhalb Docker) `127.0.0.1` statt `localhost` in URLs: unter Windows kostet `localhost` ~2 s pro Anfrage (IPv6-Fehlversuch) |

@@ -25,8 +25,57 @@ geprüft wurde, was dabei zu verstehen ist, Abweichungen von der SPEC und offene
 
 ## Als Nächstes
 
-- **In Arbeit:** Phase 5 – API
-- Danach: Phase 7 – Docker (braucht SVM im BIOS), Phase 8 – Eval
+- **In Arbeit:** Eval-Code für Phase 8 (noch ohne echten Lauf)
+- Danach: BIOS-Neustart (SVM) → Phase 7 – Docker inkl. Erstindexierung aller 12 Berichte →
+  voller Eval-Lauf gegen den Docker-Stack
+
+---
+
+## Phase 5 – API ✅ (2026-12-15) – und damit auch Phase 6 gegen das echte Backend
+
+### Gebaut
+- [src/assistant/api/main.py](src/assistant/api/main.py): App-Aufbau – beim Start einmal
+  MCP-Tools laden, Claude-Modelle, SQLite-Gedächtnis und Graph bauen
+- [src/assistant/api/sse.py](src/assistant/api/sse.py): übersetzt Graph-Ereignisse in SSE-Events für die UI
+- [src/assistant/api/routes.py](src/assistant/api/routes.py): `/api/chat`, `/api/threads/{id}`,
+  `/api/documents`, `/health`
+- [src/assistant/api/auth.py](src/assistant/api/auth.py): API-Key-Prüfung
+
+### Selbst ausprobieren (ohne Docker)
+Drei Terminals, jeweils im Projektordner:
+```
+# 1) Qdrant (Windows-Programm, Ulta-Bericht ist schon indexiert)
+cd .cache; $env:QDRANT__STORAGE__STORAGE_PATH="qdrant-mcp-storage"; $env:QDRANT__SERVICE__HTTP_PORT="6340"; $env:QDRANT__SERVICE__GRPC_PORT="6341"; .\qdrant-bin-mcp\qdrant.exe
+# 2) MCP-Server
+$env:QDRANT_URL="http://127.0.0.1:6340"; $env:EMBEDDING_CACHE_DIR=".cache/models"; uv run python -m assistant.mcp_server
+# 3) API + UI
+$env:API_KEY="dev"; $env:MCP_DOCS_URL="http://127.0.0.1:8001/mcp"; $env:SQLITE_PATH=".cache/api-state/checkpoints.sqlite"; uv run uvicorn assistant.api.main:app --port 8000
+```
+Dann http://127.0.0.1:8000 öffnen, Key `dev`. (Mit Docker wird das später ein Befehl.)
+
+### Geprüft
+37 API-Tests (Gesamtsuite 217 grün). Manuell mit echtem Claude:
+
+| Frage | Zeit bis erstes Wort | fertig | Ergebnis |
+|---|---|---|---|
+| *What were Ulta Beauty's net sales in Q4 fiscal 2022?* | 4,1 s | 6,2 s | $3,226.8 Mio., 8 Quellen, belegt |
+| *Und wie hoch war der Nettogewinn in diesem Quartal?* | 5,2 s | 8,9 s | 340,8 Mio. US-$, auf Deutsch, belegt |
+
+Verlauf übersteht einen API-Neustart; die echte UI im Browser zeigt Status, Antwort und Quellen.
+
+### Zum Verstehen
+- **Ablauf einer Frage in Sekunden:** Router 0,1 s → Recherche ab 1,4 s → Antwort ab 3,7 s,
+  erstes Wort bei 4,1 s → Prüfer 4,7 s → fertig 6,2 s. Die Statuszeile in der UI zeigt genau
+  diese Schritte live – dafür übersetzt `sse.py` die internen LangGraph-Ereignisse.
+- **Warum nur Tokens vom Antwort-Knoten?** Auch Recherche und Prüfer erzeugen Text (Suchanfragen,
+  Urteile). Der Nutzer soll aber nur die Antwort sehen – deshalb wird nach Knoten gefiltert.
+- **Abbruch:** Schließt du den Browser mitten in der Antwort, merkt der Server das und stoppt den
+  Graph – es werden keine weiteren (bezahlten) Claude-Aufrufe gemacht.
+- **Sicher geschlossen:** Ist kein API-Key konfiguriert, ist die API zu (503) statt offen.
+
+### Offener Punkt
+Bricht man eine Anfrage ab, bleibt die Frage ohne Antwort im Verlauf stehen. Funktional harmlos,
+aber unschön – Kandidat für den Feinschliff in Phase 9.
 
 ---
 

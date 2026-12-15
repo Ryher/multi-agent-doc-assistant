@@ -121,12 +121,14 @@ Englisch, einmal auf Deutsch) mit korrekten Belegen.
 
 ## Phase 5 – API
 
-- [ ] `api/main.py`: Lifespan baut MCP-Client (`langchain-mcp-adapters`), `AsyncSqliteSaver`
+- [x] `api/main.py`: Lifespan baut MCP-Client (`langchain-mcp-adapters`), `AsyncSqliteSaver`
       und Graph einmalig auf
-- [ ] `api/sse.py`: `graph.astream_events` → SSE-Events laut SPEC §7.2 (inkl. `retry`)
-- [ ] Routen `/api/chat`, `/api/threads/{id}`, `/api/documents`, `/health`
-- [ ] `api/auth.py`: `X-API-Key`-Abhängigkeit für `/api/*`
-- [ ] Tests mit `httpx.AsyncClient` und Fake-Graph: SSE-Reihenfolge, 401 ohne Key, Thread-Verlauf
+- [x] `api/sse.py`: `graph.astream_events` → SSE-Events laut SPEC §7.2 (inkl. `retry`)
+- [x] Routen `/api/chat`, `/api/threads/{id}`, `/api/documents`, `/health`
+- [x] `api/auth.py`: `X-API-Key`-Abhängigkeit für `/api/*`
+- [x] Tests mit `httpx.AsyncClient` und Fake-Graph: SSE-Reihenfolge, 401 ohne Key, Thread-Verlauf
+- [x] Manuell: `curl -N`, deutsche Folgefrage, Verlauf nach API-Neustart, echte UI im Browser
+- [ ] Offen: abgebrochener Turn (Client trennt) hinterlässt die Frage ohne Antwort im Verlauf
 
 **Fertig wenn:** `curl -N` auf `/api/chat` zeigt den Event-Stream; Folgefrage im selben
 Thread nutzt den Kontext.

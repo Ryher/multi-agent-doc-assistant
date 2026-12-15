@@ -1418,6 +1418,7 @@ name = "multi-agent-assistant"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "aiosqlite" },
     { name = "fastapi" },
     { name = "fastembed" },
     { name = "httpx" },
@@ -1446,6 +1447,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aiosqlite", specifier = ">=0.22.1" },
     { name = "fastapi", specifier = ">=0.168.1" },
     { name = "fastembed", specifier = ">=0.10.0" },
     { name = "httpx", specifier = ">=0.29.0" },
