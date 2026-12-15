@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Virtuelle Umgebung
+.venv/
+
+# Geheimnisse (nur .env.example wird eingecheckt)
+.env
+.env.*
+!.env.example
+
+# Laufzeitdaten
+data/state/
+data/docs/*.pdf
+
+# Eval (FinanceBench: Lizenz CC BY-NC 4.0, nicht einchecken)
+eval/results/
+eval/financebench_questions.jsonl
+
+# Caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.cache/
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Claude Code: lokale Einstellungen
+.claude/settings.local.json
