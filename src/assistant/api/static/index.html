@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
+<meta name="referrer" content="no-referrer">
+<title>Dokumentenassistent</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f6f4;
+    --surface: #ffffff;
+    --surface-2: #f0f0ed;
+    --text: #1d1d1f;
+    --muted: #5d6066;
+    --border: #e0e0db;
+    --accent: #2453c2;
+    --accent-text: #ffffff;
+    --user-bg: #e7edfb;
+    --warn-bg: #fff4d6;
+    --warn-text: #6b4300;
+    --warn-border: #f0d48a;
+    --error-bg: #fdecec;
+    --error-text: #9b1c1c;
+    --error-border: #f2b8b8;
+    --flash: #fff0a8;
+    --shadow: 0 8px 30px rgba(0, 0, 0, .12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151517;
+      --surface: #1e1e21;
+      --surface-2: #26262a;
+      --text: #ececee;
+      --muted: #a3a3ab;
+      --border: #34343a;
+      --accent: #8eb2ff;
+      --accent-text: #0c1633;
+      --user-bg: #243150;
+      --warn-bg: #352a10;
+      --warn-text: #f1d28f;
+      --warn-border: #5c4816;
+      --error-bg: #3a1b1b;
+      --error-text: #ffb8b8;
+      --error-border: #6b2a2a;
+      --flash: #4b4114;
+      --shadow: 0 8px 30px rgba(0, 0, 0, .5);
+    }
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-text-size-adjust: 100%;
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  /* ---------- Layout ---------- */
+  .app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  .topbar {
+    flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem;
+    padding: .6rem 1rem; background: var(--surface); border-bottom: 1px solid var(--border);
+  }
+  .topbar h1 { font-size: 1.05rem; font-weight: 600; margin: 0; white-space: nowrap; }
+  .topbar .actions { display: flex; gap: .5rem; margin-left: auto; }
+  .layout { flex: 1; min-height: 0; display: flex; position: relative; }
+  .chat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .scroller { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .column { max-width: 760px; margin: 0 auto; padding: 0 1rem; }
+
+  /* ---------- Buttons ---------- */
+  .btn {
+    display: inline-flex; align-items: center; gap: .35rem;
+    padding: .4rem .8rem; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface); cursor: pointer; font-size: .9rem; line-height: 1.3;
+  }
+  .btn:hover { background: var(--surface-2); }
+  .btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .link {
+    background: none; border: 0; padding: 0; cursor: pointer; color: var(--accent);
+    text-decoration: underline; text-underline-offset: 2px; font-size: .85rem;
+  }
+
+  /* ---------- Conversation ---------- */
+  .log { padding: 1.5rem 0 1rem; display: flex; flex-direction: column; gap: 1.25rem; }
+  .empty { color: var(--muted); text-align: center; padding: 3rem 1rem 0; }
+  .empty strong { display: block; color: var(--text); font-size: 1.15rem; margin-bottom: .25rem; }
+  .msg { overflow-wrap: anywhere; }
+  .msg.user { display: flex; justify-content: flex-end; }
+  .msg.user .bubble {
+    max-width: 85%; background: var(--user-bg); padding: .55rem .9rem; border-radius: 14px 14px 4px 14px;
+    white-space: pre-wrap;
+  }
+  .msg.assistant { padding: 0 .1rem; }
+  .answer > :first-child { margin-top: 0; }
+  .answer > :last-child { margin-bottom: 0; }
+  .answer p { margin: 0 0 .75rem; }
+  .answer ul, .answer ol { margin: 0 0 .75rem; padding-left: 1.4rem; }
+  .answer li { margin: .15rem 0; }
+  .cite {
+    font-size: .78em; font-weight: 600; vertical-align: .15em; line-height: 1;
+    padding: .1em .25em; margin: 0 .05em; border-radius: 4px;
+    color: var(--muted); background: none; border: 0;
+  }
+  button.cite { color: var(--accent); cursor: pointer; background: var(--surface-2); }
+  button.cite:hover { text-decoration: underline; }
+  .pending { display: inline-flex; gap: 4px; padding: .5rem 0; }
+  .pending span {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--muted);
+    animation: blink 1.2s infinite ease-in-out;
+  }
+  .pending span:nth-child(2) { animation-delay: .2s; }
+  .pending span:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+  .note { color: var(--muted); font-size: .88rem; font-style: italic; margin: 0 0 .5rem; }
+  .hint, .error, .system {
+    margin: .75rem 0 0; padding: .5rem .75rem; border-radius: 8px; font-size: .92rem;
+    border: 1px solid;
+  }
+  .hint { background: var(--warn-bg); color: var(--warn-text); border-color: var(--warn-border); }
+  .error { background: var(--error-bg); color: var(--error-text); border-color: var(--error-border); }
+  .system { color: var(--muted); border-color: var(--border); text-align: center; }
+
+  /* ---------- Sources ---------- */
+  .sources { margin-top: .75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .sources > summary {
+    cursor: pointer; padding: .45rem .75rem; font-size: .9rem; color: var(--muted); border-radius: 10px;
+    list-style-position: inside;
+  }
+  .sources[open] > summary { border-bottom: 1px solid var(--border); border-radius: 10px 10px 0 0; }
+  .source-list { list-style: none; margin: 0; padding: .25rem 0; }
+  .source { padding: .5rem .75rem; border-radius: 6px; transition: background-color .6s; scroll-margin: 1rem; }
+  .source + .source { border-top: 1px solid var(--border); }
+  .source.flash { background: var(--flash); transition: none; }
+  .source-head { font-size: .88rem; font-weight: 600; }
+  .source-head .sep, .source-head .page { color: var(--muted); font-weight: 400; }
+  .source-n { color: var(--accent); margin-right: .3rem; }
+  .excerpt { margin: .25rem 0 0; font-size: .87rem; color: var(--muted); white-space: pre-wrap; }
+  .excerpt.clamp {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden;
+  }
+  .source .link { margin-top: .2rem; }
+
+  /* ---------- Composer ---------- */
+  .composer {
+    flex: none; background: var(--bg);
+    padding: .25rem 0 calc(.75rem + env(safe-area-inset-bottom));
+  }
+  .status { min-height: 1.5rem; font-size: .85rem; color: var(--muted); display: flex; align-items: center; gap: .4rem; }
+  .status.busy::before {
+    content: ""; width: .8rem; height: .8rem; flex: none; border-radius: 50%;
+    border: 2px solid var(--border); border-top-color: var(--accent); animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .inputbox {
+    display: flex; align-items: flex-end; gap: .5rem; padding: .45rem; border-radius: 14px;
+    background: var(--surface); border: 1px solid var(--border);
+  }
+  .inputbox:focus-within { border-color: var(--accent); }
+  .inputbox textarea, .inputbox input {
+    flex: 1; min-width: 0; border: 0; background: transparent; resize: none; padding: .35rem .45rem;
+    max-height: 12rem; line-height: 1.5;
+  }
+  .inputbox textarea:focus-visible, .inputbox input:focus-visible { outline: none; }
+  .composer-meta {
+    display: flex; justify-content: space-between; gap: 1rem; margin-top: .35rem;
+    font-size: .78rem; color: var(--muted);
+  }
+  .key-form label { display: block; font-weight: 600; margin-bottom: .35rem; }
+  .key-msg { font-size: .88rem; color: var(--muted); margin: 0 0 .5rem; }
+  .key-msg.bad { color: var(--error-text); }
+
+  /* ---------- Documents panel ---------- */
+  .docs {
+    width: 300px; flex: none; overflow-y: auto; padding: 1rem;
+    background: var(--surface); border-left: 1px solid var(--border);
+  }
+  .docs-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; }
+  .docs-head h2 { font-size: 1rem; margin: 0; }
+  .docs-head .tools { display: flex; gap: .4rem; }
+  .docs-state { font-size: .88rem; color: var(--muted); margin: .25rem 0; }
+  .doc-list { list-style: none; margin: 0; padding: 0; }
+  .doc-list li { padding: .5rem 0; border-top: 1px solid var(--border); }
+  .doc-name { font-size: .9rem; font-weight: 600; overflow-wrap: anywhere; }
+  .doc-meta { font-size: .8rem; color: var(--muted); }
+  #docs-close { display: none; }
+
+  @media (max-width: 1023px) {
+    .docs {
+      display: none; position: absolute; top: 0; right: 0; z-index: 10;
+      width: min(340px, 100%); max-height: 100%; border: 1px solid var(--border);
+      border-top: 0; border-radius: 0 0 0 12px; box-shadow: var(--shadow);
+    }
+    .docs.open { display: block; }
+    #docs-close { display: inline-flex; }
+  }
+  @media (min-width: 1024px) { #docs-toggle { display: none; } }
+  @media (max-width: 480px) {
+    .topbar { padding: .5rem .75rem; }
+    .topbar h1 { font-size: .95rem; }
+    .btn { padding: .35rem .6rem; font-size: .85rem; }
+    .column { padding: 0 .75rem; }
+    .msg.user .bubble { max-width: 92%; }
+    .composer-meta .hint-keys { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <h1>Dokumentenassistent</h1>
+    <div class="actions">
+      <button type="button" class="btn" id="docs-toggle" aria-controls="docs-panel" aria-expanded="false">Dokumente</button>
+      <button type="button" class="btn" id="new-chat">Neues Gespräch</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <div class="chat">
+      <main class="scroller" id="scroller">
+        <div class="column">
+          <div class="empty" id="empty">
+            <strong>Was möchten Sie wissen?</strong>
+            Stellen Sie eine Frage zu den indexierten Dokumenten. Antworten enthalten Belege wie [1], die auf die Quelle verweisen.
+          </div>
+          <div class="log" id="log" role="log" aria-live="off" aria-label="Gesprächsverlauf"></div>
+        </div>
+      </main>
+
+      <footer class="composer">
+        <div class="column">
+          <div class="status" id="status" role="status" aria-live="polite"></div>
+
+          <form class="key-form" id="key-form" hidden autocomplete="off">
+            <label for="key-input">API-Schlüssel</label>
+            <p class="key-msg" id="key-msg"></p>
+            <div class="inputbox">
+              <input type="password" id="key-input" name="api-key" autocomplete="off" spellcheck="false"
+                     aria-describedby="key-msg" placeholder="Schlüssel eingeben">
+              <button type="button" class="btn" id="key-cancel" hidden>Abbrechen</button>
+              <button type="submit" class="btn primary">Speichern</button>
+            </div>
+          </form>
+
+          <form id="chat-form" autocomplete="off">
+            <div class="inputbox">
+              <label for="input" class="sr-only">Nachricht</label>
+              <textarea id="input" rows="1" placeholder="Frage stellen …" aria-describedby="keys-help"></textarea>
+              <button type="submit" class="btn primary" id="send">Senden</button>
+              <button type="button" class="btn" id="stop" hidden>Stopp</button>
+            </div>
+            <div class="composer-meta">
+              <span id="keys-help" class="hint-keys">Enter sendet, Umschalt+Enter für eine neue Zeile.</span>
+              <button type="button" class="link" id="change-key">Key ändern</button>
+            </div>
+          </form>
+        </div>
+      </footer>
+    </div>
+
+    <aside class="docs" id="docs-panel" aria-labelledby="docs-title">
+      <div class="docs-head">
+        <h2 id="docs-title">Dokumente</h2>
+        <div class="tools">
+          <button type="button" class="btn" id="docs-refresh">Aktualisieren</button>
+          <button type="button" class="btn" id="docs-close" aria-label="Dokumentliste schließen">Schließen</button>
+        </div>
+      </div>
+      <p class="docs-state" id="docs-state" aria-live="polite"></p>
+      <ul class="doc-list" id="docs-list"></ul>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // Everything coming from the server (model output, document text, file names) is untrusted:
+  // it is only ever inserted via textContent / text nodes / attribute values, never as HTML.
+
+  const LS_KEY = 'assistant.apiKey';
+  const LS_THREAD = 'assistant.threadId';
+  const EXCERPT_CLAMP = 280;
+
+  const $ = (id) => document.getElementById(id);
+  const ui = {
+    scroller: $('scroller'), log: $('log'), empty: $('empty'), status: $('status'),
+    chatForm: $('chat-form'), input: $('input'), send: $('send'), stop: $('stop'),
+    changeKey: $('change-key'), keyForm: $('key-form'), keyInput: $('key-input'),
+    keyMsg: $('key-msg'), keyCancel: $('key-cancel'), newChat: $('new-chat'),
+    docsToggle: $('docs-toggle'), docsPanel: $('docs-panel'), docsClose: $('docs-close'),
+    docsRefresh: $('docs-refresh'), docsList: $('docs-list'), docsState: $('docs-state'),
+  };
+
+  const store = {
+    get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
+    del(k) { try { localStorage.removeItem(k); } catch { /* storage unavailable */ } },
+  };
+
+  let apiKey = store.get(LS_KEY);
+  let threadId = store.get(LS_THREAD);
+  let controller = null;      // AbortController of the running /api/chat request
+  let historyLoaded = false;
+  let statusTimer = 0;
+  let viewCounter = 0;
+
+  class UnauthorizedError extends Error {}
+
+  // ---------- small helpers ----------
+
+  /** Create an element. String children become text nodes (never parsed as HTML). */
+  function el(tag, props, ...children) {
+    const node = document.createElement(tag);
+    if (props) {
+      for (const [k, v] of Object.entries(props)) {
+        if (v == null || v === false) continue;
+        if (k === 'class') node.className = v;
+        else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
+        else node.setAttribute(k, v === true ? '' : String(v));
+      }
+    }
+    for (const c of children) if (c != null && c !== false) node.append(c);
+    return node;
+  }
+
+  function newId() {
+    if (window.crypto && typeof crypto.randomUUID === 'function') {
+      try { return crypto.randomUUID(); } catch { /* insecure context */ }
+    }
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
+
+  function setThreadId(id) { threadId = id; store.set(LS_THREAD, id); }
+
+  const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const nearBottom = () => {
+    const s = ui.scroller;
+    return s.scrollHeight - s.scrollTop - s.clientHeight < 80;
+  };
+  const scrollToBottom = () => { ui.scroller.scrollTop = ui.scroller.scrollHeight; };
+
+  function setStatus(text, busy) {
+    clearTimeout(statusTimer);
+    ui.status.textContent = text || '';
+    ui.status.classList.toggle('busy', Boolean(busy && text));
+  }
+  function flashStatus(text) {
+    setStatus(text, false);
+    statusTimer = setTimeout(() => { if (!controller) setStatus(''); }, 3000);
+  }
+
+  function setStreaming(on) {
+    ui.send.disabled = on;
+    ui.send.hidden = on;
+    ui.stop.hidden = !on;
+  }
+
+  function autoGrow() {
+    ui.input.style.height = 'auto';
+    ui.input.style.height = `${Math.min(ui.input.scrollHeight, 192)}px`;
+  }
+
+  function addToLog(node) {
+    const stick = nearBottom();
+    ui.empty.hidden = true;
+    ui.log.append(node);
+    if (stick) scrollToBottom();
+  }
+
+  function systemNote(text) { addToLog(el('p', { class: 'system' }, text)); }
+
+  async function errorText(res) {
+    let detail = '';
+    try {
+      const body = await res.text();
+      try {
+        const j = JSON.parse(body);
+        detail = typeof j.detail === 'string' ? j.detail : (j.message || JSON.stringify(j.detail ?? j));
+      } catch { detail = body; }
+    } catch { /* ignore */ }
+    detail = String(detail || res.statusText || '').slice(0, 300);
+    return `Fehler vom Server (HTTP ${res.status})${detail ? `: ${detail}` : ''}`;
+  }
+
+  // ---------- API ----------
+
+  async function apiFetch(path, opts = {}) {
+    const headers = new Headers(opts.headers || {});
+    headers.set('X-API-Key', apiKey);
+    const res = await fetch(path, { ...opts, headers, cache: 'no-store' });
+    if (res.status === 401) {
+      handleUnauthorized();
+      throw new UnauthorizedError('401');
+    }
+    return res;
+  }
+
+  function handleUnauthorized() {
+    apiKey = '';
+    store.del(LS_KEY);
+    showKeyForm('Der API-Schlüssel wurde abgelehnt. Bitte erneut eingeben.', false, true);
+  }
+
+  // ---------- SSE parsing (fetch + ReadableStream, because EventSource cannot POST) ----------
+
+  /**
+   * Incremental parser for text/event-stream (WHATWG rules):
+   * - lines end in CRLF, LF or CR; a CR at the very end of the buffer is held back until the
+   *   next chunk shows whether an LF follows (avoids a phantom blank line = premature dispatch)
+   * - a blank line dispatches the event; lines starting with ":" are comments (keep-alives)
+   * - "field: value" strips one leading space; several data lines are joined with "\n"
+   * - id / retry fields are ignored (no reconnect for a POST stream)
+   */
+  function createSSEParser(onEvent) {
+    let buf = '';
+    let eventType = '';
+    let data = [];
+
+    function dispatch() {
+      if (data.length) onEvent({ event: eventType || 'message', data: data.join('\n') });
+      eventType = '';
+      data = [];
+    }
+    function line(l) {
+      if (l === '') { dispatch(); return; }
+      if (l[0] === ':') return;
+      const i = l.indexOf(':');
+      const field = i === -1 ? l : l.slice(0, i);
+      let value = i === -1 ? '' : l.slice(i + 1);
+      if (value[0] === ' ') value = value.slice(1);
+      if (field === 'event') eventType = value;
+      else if (field === 'data') data.push(value);
+    }
+    return {
+      push(text) {
+        buf += text;
+        const re = /\r\n|\n|\r(?!$)/g;
+        let pos = 0;
+        let m;
+        while ((m = re.exec(buf)) !== null) {
+          line(buf.slice(pos, m.index));
+          pos = m.index + m[0].length;
+        }
+        buf = buf.slice(pos);
+      },
+      end() {
+        // Be lenient: a final event without the closing blank line is still delivered.
+        if (buf) line(buf.replace(/\r$/, ''));
+        buf = '';
+        dispatch();
+      },
+    };
+  }
+
+  async function readSSE(body, onEvent) {
+    const reader = body.getReader();
+    // stream:true keeps multi-byte UTF-8 characters intact when split across chunks
+    const decoder = new TextDecoder('utf-8');
+    const parser = createSSEParser(onEvent);
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      parser.push(decoder.decode(value, { stream: true }));
+    }
+    parser.push(decoder.decode());
+    parser.end();
+  }
+
+  // ---------- minimal, DOM-only markdown (paragraphs, **bold**, lists) + [n] citations ----------
+
+  function renderMarkdown(container, text, ctx) {
+    const frag = document.createDocumentFragment();
+    let para = [];
+    let list = null;
+    let listTag = '';
+    const flushPara = () => {
+      if (!para.length) return;
+      const p = el('p');
+      appendInline(p, para.join('\n'), ctx);
+      frag.append(p);
+      para = [];
+    };
+    const closeList = () => { list = null; listTag = ''; };
+
+    for (const raw of text.split(/\r\n|\r|\n/)) {
+      const line = raw.replace(/\s+$/, '');
+      if (!line.trim()) { flushPara(); closeList(); continue; }
+      const ul = /^\s*[-*+•]\s+(.*)$/.exec(line);
+      const ol = ul ? null : /^\s*(\d{1,3})[.)]\s+(.*)$/.exec(line);
+      if (ul || ol) {
+        const tag = ul ? 'ul' : 'ol';
+        flushPara();
+        if (!list || listTag !== tag) {
+          list = el(tag, ol && ol[1] !== '1' ? { start: Number(ol[1]) } : null);
+          listTag = tag;
+          frag.append(list);
+        }
+        const li = el('li');
+        appendInline(li, ul ? ul[1] : ol[2], ctx);
+        list.append(li);
+        continue;
+      }
+      const h = /^\s*#{1,6}\s+(.*)$/.exec(line);
+      if (h) {
+        flushPara(); closeList();
+        const strong = el('strong');
+        appendInline(strong, h[1], ctx);
+        frag.append(el('p', null, strong));
+        continue;
+      }
+      if (list && /^\s{2,}\S/.test(raw) && list.lastElementChild) {
+        const li = list.lastElementChild;
+        li.append(' ');
+        appendInline(li, line.trim(), ctx);
+        continue;
+      }
+      closeList();
+      para.push(line);
+    }
+    flushPara();
+    container.replaceChildren(frag);
+  }
+
+  function appendInline(parent, text, ctx) {
+    const re = /\*\*(.+?)\*\*|\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]|\n/g;
+    let last = 0;
+    for (const m of text.matchAll(re)) {
+      if (m.index > last) parent.append(text.slice(last, m.index));
+      if (m[1] !== undefined) {
+        const strong = el('strong');
+        appendInline(strong, m[1], ctx);
+        parent.append(strong);
+      } else if (m[2] !== undefined) {
+        for (const n of m[2].split(',')) parent.append(citeNode(Number(n.trim()), ctx));
+      } else {
+        parent.append(el('br'));
+      }
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) parent.append(text.slice(last));
+  }
+
+  function citeNode(n, ctx) {
+    const src = ctx.sources.get(n);
+    if (!src) return el('span', { class: 'cite' }, `[${n}]`);
+    const label = `Quelle ${n} anzeigen: ${src.source}${src.page != null ? `, Seite ${src.page}` : ''}`;
+    return el('button', {
+      type: 'button', class: 'cite', 'aria-label': label, title: label,
+      onclick: () => ctx.openSource(n),
+    }, `[${n}]`);
+  }
+
+  // ---------- messages ----------
+
+  function appendUserMessage(text) {
+    const node = el('div', { class: 'msg user' },
+      el('div', { class: 'bubble' }, el('span', { class: 'sr-only' }, 'Sie: '), text));
+    addToLog(node);
+    return node;
+  }
+
+  function createAssistantView() {
+    const id = `a${++viewCounter}`;
+    const note = el('p', { class: 'note', hidden: true });
+    const pending = el('div', { class: 'pending', 'aria-hidden': 'true' }, el('span'), el('span'), el('span'));
+    const answer = el('div', { class: 'answer' });
+    const hint = el('p', { class: 'hint', hidden: true },
+      el('strong', null, 'Hinweis: '), 'Nicht alle Aussagen konnten belegt werden.');
+    const error = el('p', { class: 'error', role: 'alert', hidden: true });
+    const summary = el('summary');
+    const list = el('ol', { class: 'source-list' });
+    const sourcesBox = el('details', { class: 'sources', hidden: true }, summary, list);
+    const root = el('article', { class: 'msg assistant', 'aria-label': 'Antwort des Assistenten' },
+      note, pending, answer, hint, error, sourcesBox);
+    addToLog(root);
+
+    let text = '';
+    let frame = 0;
+    let finished = false;
+    let revised = false;
+    const ctx = { sources: new Map(), openSource };
+
+    function render() {
+      if (frame) { cancelAnimationFrame(frame); frame = 0; }
+      const stick = nearBottom();
+      renderMarkdown(answer, text, ctx);
+      pending.hidden = finished || text.length > 0;
+      if (stick) scrollToBottom();
+    }
+    function schedule() { if (!frame) frame = requestAnimationFrame(render); }
+
+    function openSource(n) {
+      const li = list.querySelector(`li[data-n="${n}"]`);
+      if (!li) return;
+      sourcesBox.open = true;
+      li.classList.remove('flash');
+      void li.offsetWidth; // restart the highlight
+      li.classList.add('flash');
+      setTimeout(() => li.classList.remove('flash'), 1200);
+      li.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+      li.focus({ preventScroll: true });
+    }
+
+    function setSources(items) {
+      ctx.sources.clear();
+      list.replaceChildren();
+      const valid = (Array.isArray(items) ? items : [])
+        .filter((s) => s && Number.isInteger(Number(s.n)))
+        .sort((a, b) => Number(a.n) - Number(b.n));
+      for (const s of valid) {
+        const n = Number(s.n);
+        const source = String(s.source ?? 'Unbekannte Datei');
+        const page = s.page != null && s.page !== '' ? String(s.page) : null;
+        ctx.sources.set(n, { source, page });
+        const excerptText = String(s.text ?? '').trim();
+        const excerpt = el('p', { class: 'excerpt' }, excerptText);
+        let toggle = null;
+        if (excerptText.length > EXCERPT_CLAMP) {
+          excerpt.classList.add('clamp');
+          toggle = el('button', { type: 'button', class: 'link', 'aria-expanded': 'false' }, 'Ganzen Auszug zeigen');
+          toggle.addEventListener('click', () => {
+            const expanded = excerpt.classList.toggle('clamp') === false;
+            toggle.textContent = expanded ? 'Auszug kürzen' : 'Ganzen Auszug zeigen';
+            toggle.setAttribute('aria-expanded', String(expanded));
+          });
+        }
+        list.append(el('li', { class: 'source', id: `${id}-src-${n}`, 'data-n': n, tabindex: '-1' },
+          el('div', { class: 'source-head' },
+            el('span', { class: 'source-n' }, `[${n}]`),
+            el('span', { class: 'file' }, source),
+            page ? el('span', { class: 'sep' }, ' · ') : null,
+            page ? el('span', { class: 'page' }, `Seite ${page}`) : null),
+          excerptText ? excerpt : null,
+          toggle));
+      }
+      summary.textContent = valid.length === 1 ? 'Quelle (1)' : `Quellen (${valid.length})`;
+      sourcesBox.hidden = valid.length === 0;
+      render();
+    }
+
+    return {
+      root,
+      setText(t) { text = String(t ?? ''); render(); },
+      appendToken(t) { if (typeof t === 'string' && t) { text += t; schedule(); } },
+      retry() {
+        text = '';
+        setSources([]);
+        revised = true;
+        note.textContent = 'Die Prüfung hat Lücken gefunden – die Antwort wird überarbeitet …';
+        note.hidden = false;
+        render();
+      },
+      setSources,
+      finish(grounded) {
+        finished = true;
+        if (revised) note.textContent = 'Die Antwort wurde nach einer Prüfung überarbeitet.';
+        if (grounded === false) hint.hidden = false;
+        render();
+      },
+      stopped() {
+        finished = true;
+        note.textContent = text ? 'Abgebrochen – die Antwort ist unvollständig.' : 'Abgebrochen.';
+        note.hidden = false;
+        render();
+      },
+      fail(message) {
+        finished = true;
+        error.textContent = message;
+        error.hidden = false;
+        render();
+      },
+    };
+  }
+
+  // ---------- chat ----------
+
+  async function send(text) {
+    if (controller) return;
+    text = text.trim();
+    if (!text) return;
+    if (!apiKey) { showKeyForm('Bitte zuerst den API-Schlüssel eingeben.'); return; }
+    if (!threadId) setThreadId(newId());
+
+    ui.input.value = '';
+    autoGrow();
+    const streamThread = threadId;
+    const userNode = appendUserMessage(text);
+    const view = createAssistantView();
+    const ctrl = new AbortController();
+    controller = ctrl;
+    setStreaming(true);
+    setStatus('Sende Frage …', true);
+
+    let terminal = '';  // '' while streaming, then 'done' or 'error'
+    const handle = ({ event, data: raw }) => {
+      if (terminal) return;
+      let data;
+      try { data = JSON.parse(raw); } catch { console.warn('SSE: invalid JSON', event, raw); return; }
+      switch (event) {
+        case 'status':
+          setStatus(String((data && data.message) || 'Arbeite …'), true);
+          break;
+        case 'token':
+          view.appendToken(data && data.text);
+          break;
+        case 'retry':
+          view.retry(data && data.reason);
+          setStatus('Antwort wird überarbeitet …', true);
+          break;
+        case 'sources':
+          view.setSources(Array.isArray(data) ? data : (data && data.sources));
+          break;
+        case 'done':
+          terminal = 'done';
+          if (data && typeof data.thread_id === 'string' && data.thread_id && streamThread === threadId) {
+            setThreadId(data.thread_id);
+          }
+          view.finish(data ? data.grounded : undefined);
+          break;
+        case 'error':
+          terminal = 'error';
+          view.fail(String((data && data.message) || 'Unbekannter Fehler.'));
+          break;
+        default:
+          break; // unknown events are ignored (forward compatible)
+      }
+    };
+
+    try {
+      const res = await apiFetch('api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+        body: JSON.stringify({ thread_id: streamThread, message: text }),
+        signal: ctrl.signal,
+      });
+      if (!res.ok) { view.fail(await errorText(res)); terminal = 'error'; return; }
+      if (!res.body) { view.fail('Der Browser unterstützt kein Streaming.'); terminal = 'error'; return; }
+      await readSSE(res.body, handle);
+      if (!terminal) view.fail('Die Verbindung wurde beendet, bevor die Antwort fertig war.');
+    } catch (err) {
+      if (err instanceof UnauthorizedError) {
+        // Undo the optimistic rendering; the question goes back into the input box.
+        userNode.remove();
+        view.root.remove();
+        if (!ui.log.childElementCount) ui.empty.hidden = false;
+        ui.input.value = text;
+        autoGrow();
+      } else if (err && err.name === 'AbortError') {
+        view.stopped();
+      } else if (!terminal) {
+        view.fail(`Keine Verbindung zum Server${err && err.message ? ` (${err.message})` : ''}.`);
+      }
+    } finally {
+      if (controller === ctrl) {
+        controller = null;
+        setStreaming(false);
+        if (terminal === 'done') flashStatus('Antwort fertig.');
+        else setStatus('');
+      }
+    }
+  }
+
+  async function loadThread() {
+    historyLoaded = true;
+    if (!threadId) { setThreadId(newId()); return; }
+    const tid = threadId;
+    let res;
+    try {
+      res = await apiFetch(`api/threads/${encodeURIComponent(tid)}`);
+    } catch (err) {
+      if (err instanceof UnauthorizedError) { historyLoaded = false; return; }
+      systemNote('Der bisherige Verlauf konnte nicht geladen werden (Server nicht erreichbar).');
+      return;
+    }
+    if (tid !== threadId) return; // user started a new conversation meanwhile
+    if (res.status === 404) { setThreadId(newId()); return; }
+    if (!res.ok) { systemNote(`Der bisherige Verlauf konnte nicht geladen werden (HTTP ${res.status}).`); return; }
+    let data = null;
+    try { data = await res.json(); } catch { /* handled below */ }
+    if (tid !== threadId) return;
+    const messages = Array.isArray(data) ? data : (data && Array.isArray(data.messages) ? data.messages : []);
+    const existing = Array.from(ui.log.childNodes); // messages sent while history was loading
+    ui.log.replaceChildren();
+    for (const m of messages) {
+      if (!m || typeof m !== 'object') continue;
+      const role = String(m.role || m.type || '').toLowerCase();
+      const content = typeof m.content === 'string' ? m.content : '';
+      if (role === 'user' || role === 'human') {
+        appendUserMessage(content);
+      } else if (role === 'assistant' || role === 'ai') {
+        const v = createAssistantView();
+        v.setText(content);
+        if (Array.isArray(m.sources)) v.setSources(m.sources);
+        v.finish(m.grounded);
+      }
+    }
+    ui.log.append(...existing);
+    ui.empty.hidden = ui.log.childElementCount > 0;
+    scrollToBottom();
+  }
+
+  function newConversation() {
+    if (controller) controller.abort();
+    setThreadId(newId());
+    historyLoaded = true;
+    ui.log.replaceChildren();
+    ui.empty.hidden = false;
+    setStatus('');
+    if (!ui.chatForm.hidden) ui.input.focus();
+  }
+
+  // ---------- documents ----------
+
+  async function loadDocuments() {
+    if (!apiKey) return;
+    ui.docsState.textContent = 'Lade Dokumente …';
+    try {
+      const res = await apiFetch('api/documents');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const docs = Array.isArray(data) ? data : (data && Array.isArray(data.documents) ? data.documents : []);
+      renderDocuments(docs);
+    } catch (err) {
+      ui.docsList.replaceChildren();
+      ui.docsToggle.textContent = 'Dokumente';
+      ui.docsState.textContent = err instanceof UnauthorizedError ? '' : 'Dokumente konnten nicht geladen werden.';
+    }
+  }
+
+  function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
+
+  function renderDocuments(docs) {
+    const items = docs
+      .filter((d) => d && typeof d === 'object')
+      .sort((a, b) => String(a.source ?? '').localeCompare(String(b.source ?? ''), 'de'));
+    ui.docsList.replaceChildren(...items.map((d) => {
+      const meta = [];
+      if (Number.isFinite(Number(d.pages)) && d.pages != null) meta.push(plural(Number(d.pages), 'Seite', 'Seiten'));
+      if (Number.isFinite(Number(d.chunks)) && d.chunks != null) meta.push(plural(Number(d.chunks), 'Abschnitt', 'Abschnitte'));
+      const when = d.indexed_at ? new Date(d.indexed_at) : null;
+      if (when && !Number.isNaN(when.getTime())) {
+        meta.push(`indexiert ${when.toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}`);
+      }
+      return el('li', null,
+        el('div', { class: 'doc-name' }, String(d.source ?? 'Unbekannte Datei')),
+        meta.length ? el('div', { class: 'doc-meta' }, meta.join(' · ')) : null);
+    }));
+    ui.docsState.textContent = items.length ? plural(items.length, 'Dokument indexiert', 'Dokumente indexiert')
+      : 'Noch keine Dokumente indexiert.';
+    ui.docsToggle.textContent = `Dokumente (${items.length})`;
+  }
+
+  function setDocsOpen(open) {
+    ui.docsPanel.classList.toggle('open', open);
+    ui.docsToggle.setAttribute('aria-expanded', String(open));
+    if (open) ui.docsRefresh.focus();
+  }
+
+  // ---------- API key form ----------
+
+  function showKeyForm(message, cancellable = false, bad = false) {
+    ui.keyMsg.textContent = message || '';
+    ui.keyMsg.classList.toggle('bad', bad);
+    ui.keyCancel.hidden = !cancellable;
+    ui.keyInput.value = '';
+    ui.keyForm.hidden = false;
+    ui.chatForm.hidden = true;
+    ui.keyInput.focus();
+  }
+
+  function hideKeyForm() {
+    ui.keyForm.hidden = true;
+    ui.chatForm.hidden = false;
+    ui.input.focus();
+  }
+
+  ui.keyForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const value = ui.keyInput.value.trim();
+    if (!value) { ui.keyMsg.textContent = 'Bitte einen Schlüssel eingeben.'; ui.keyMsg.classList.add('bad'); return; }
+    // HTTP header values must be printable ASCII; fetch() would throw otherwise.
+    if (/[^\x21-\x7e]/.test(value)) {
+      ui.keyMsg.textContent = 'Der Schlüssel enthält ungültige Zeichen.';
+      ui.keyMsg.classList.add('bad');
+      return;
+    }
+    apiKey = value;
+    store.set(LS_KEY, value);
+    hideKeyForm();
+    loadDocuments();
+    if (!historyLoaded) loadThread();
+  });
+  ui.keyCancel.addEventListener('click', () => { if (apiKey) hideKeyForm(); });
+  ui.changeKey.addEventListener('click', () => {
+    showKeyForm('Neuen API-Schlüssel eingeben. Er wird nur in diesem Browser gespeichert.', Boolean(apiKey));
+  });
+
+  // ---------- wiring ----------
+
+  ui.chatForm.addEventListener('submit', (e) => { e.preventDefault(); send(ui.input.value); });
+  ui.input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+      e.preventDefault();
+      if (!controller) send(ui.input.value);
+    }
+  });
+  ui.input.addEventListener('input', autoGrow);
+  ui.stop.addEventListener('click', () => { if (controller) controller.abort(); });
+  ui.newChat.addEventListener('click', newConversation);
+  ui.docsToggle.addEventListener('click', () => setDocsOpen(!ui.docsPanel.classList.contains('open')));
+  ui.docsClose.addEventListener('click', () => { setDocsOpen(false); ui.docsToggle.focus(); });
+  ui.docsRefresh.addEventListener('click', loadDocuments);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && ui.docsPanel.classList.contains('open')) { setDocsOpen(false); ui.docsToggle.focus(); }
+  });
+
+  if (apiKey) {
+    loadDocuments();
+    loadThread();
+    ui.input.focus();
+  } else {
+    ui.docsState.textContent = 'Verfügbar, sobald ein API-Schlüssel eingegeben ist.';
+    showKeyForm('Bitte den API-Schlüssel eingeben. Er wird nur in diesem Browser gespeichert.');
+  }
+})();
+</script>
+</body>
+</html>
