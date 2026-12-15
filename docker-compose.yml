@@ -1,0 +1,130 @@
+# Multi-agent document assistant: four services, one shared app image (SPEC section 3).
+#
+#   docker compose up --build        start (first start: model download + initial indexing)
+#   docker compose logs -f ingestor  watch the indexing progress
+#   docker compose down              stop (volumes stay)
+#   docker compose down -v           stop and delete index, chat history and model cache
+#
+# Only the API is published (port 8000). Secrets come from .env (see .env.example).
+
+# Shared settings of the three services built from the Dockerfile.
+x-app: &app
+  build: .
+  image: multi-agent-assistant:latest
+  env_file: .env
+  init: true
+  restart: unless-stopped
+
+# Container-internal URLs and paths. They override .env, so a local .env with 127.0.0.1 URLs or
+# Windows paths (for `uv run` outside Docker) does not break the containers.
+x-app-env: &app-env
+  QDRANT_URL: http://qdrant:6333
+  MCP_DOCS_URL: http://mcp-docs:8001/mcp
+  DOCS_DIR: /data/docs
+  SQLITE_PATH: /data/state/checkpoints.sqlite
+  EMBEDDING_CACHE_DIR: /models
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.3
+    restart: unless-stopped
+    volumes:
+      - qdrant_data:/qdrant/storage
+    # For debugging only (Qdrant dashboard at http://127.0.0.1:6333/dashboard):
+    # ports:
+    #   - "127.0.0.1:6333:6333"
+    healthcheck:
+      # The Qdrant image has no curl/wget, but bash: send a raw HTTP request to /readyz
+      # (200 once all shards are ready) via bash's /dev/tcp and check the status line.
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/6333 &&
+          printf 'GET /readyz HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 &&
+          head -n 1 <&3 | grep -q ' 200'
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
+
+  mcp-docs:
+    <<: *app
+    command: ["python", "-m", "assistant.mcp_server"]
+    environment:
+      <<: *app-env
+    volumes:
+      - models_cache:/models
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    # For MCP clients on the host (e.g. MCP Inspector at http://127.0.0.1:8001/mcp):
+    # ports:
+    #   - "127.0.0.1:8001:8001"
+    healthcheck:
+      # No curl in the slim image; /health answers 503 (-> exception -> exit 1) if Qdrant is down.
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      # First start downloads the embedding model (~200 MB) before the server listens.
+      start_period: 300s
+      start_interval: 5s
+
+  ingestor:
+    <<: *app
+    command: ["python", "-m", "assistant.ingest"]
+    environment:
+      <<: *app-env
+      WATCH_POLL_SECONDS: ${WATCH_POLL_SECONDS:-5}
+    volumes:
+      - ./data/docs:/data/docs:ro
+      - models_cache:/models
+    depends_on:
+      qdrant:
+        condition: service_healthy
+      # Waiting for mcp-docs means the embedding model is already in models_cache (downloaded
+      # once, not by two containers at the same time) and the collection already exists.
+      mcp-docs:
+        condition: service_healthy
+    # Lets an embedding batch finish on `docker compose stop`; an interrupted file is simply
+    # indexed again on the next start (file_hash is written last).
+    stop_grace_period: 30s
+
+  api:
+    <<: *app
+    command: ["uvicorn", "assistant.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      <<: *app-env
+    volumes:
+      - api_data:/data/state
+    ports:
+      - "8000:8000"
+    depends_on:
+      qdrant:
+        condition: service_healthy
+      mcp-docs:
+        condition: service_healthy
+    healthcheck:
+      # /health answers 503 when degraded (Qdrant or MCP server unreachable) -> unhealthy.
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 5s
+
+volumes:
+  qdrant_data:
+  models_cache:
+  api_data:

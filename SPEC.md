@@ -344,7 +344,8 @@ LOG_LEVEL=INFO
 
 ## 10. Akzeptanzkriterien v1
 
-1. `docker compose up` startet alle vier Services; `/health` meldet nach < 60 s `ok`.
+1. `docker compose up` startet alle vier Services; `/health` meldet nach < 60 s `ok` (ab dem
+   zweiten Start; beim ersten Start kommt der einmalige Modell-Download von ~200 MB dazu).
 2. Eine kleine PDF (≤ 10 Seiten) in `./data/docs` ist nach < 30 s über `search_documents`
    auffindbar; große Berichte entsprechend länger (§5.1). Löschen der Datei entfernt ihre Treffer.
 3. Eine FinanceBench-Frage liefert eine Antwort mit `[n]`-Belegen, die auf die richtige Datei

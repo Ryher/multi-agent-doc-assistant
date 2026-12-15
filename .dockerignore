@@ -1,0 +1,11 @@
+# Allowlist: only what the image build needs gets into the build context.
+# Everything else (.env, .venv, .cache, data/, eval/, tests/, .git, ...) stays out.
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!src/
+
+# Never copy local bytecode caches from the host.
+**/__pycache__
+**/*.py[cod]

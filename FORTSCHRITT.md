@@ -25,13 +25,47 @@ geprüft wurde, was dabei zu verstehen ist, Abweichungen von der SPEC und offene
 
 ## Als Nächstes
 
-- **In Arbeit:** Docker-Dateien für Phase 7 (noch ohne echten Lauf)
+- **Wartet auf dich:** BIOS-Neustart (SVM), danach teste ich den Docker-Stack (Phase 7) und
+  starte den vollen Eval-Lauf. Docker-Dateien sind geschrieben, aber noch nie gelaufen.
 - Eval-Code (Phase 8) ist fertig und getestet, der echte Lauf folgt gegen den Docker-Stack.
   Metriken, die er misst: Belegseite unter den Top 5 · Belegseite überhaupt gefunden · richtiges
   Dokument · Belegseite tatsächlich zitiert · Antwort korrekt (Haiku als Richter vergleicht mit der
   Referenzantwort) · Belegquote · korrektes „nicht gefunden“ · Tokens und geschätzte Kosten.
 - Danach: BIOS-Neustart (SVM) → Phase 7 – Docker inkl. Erstindexierung aller 12 Berichte →
   voller Eval-Lauf gegen den Docker-Stack
+
+---
+
+## Phase 7 – Docker ⏳ (Dateien fertig, echter Test nach dem BIOS-Neustart)
+
+### Gebaut
+- [Dockerfile](Dockerfile): ein Image für Ingestor, MCP-Server und API; zweistufig (Bauen mit `uv`,
+  schlankes Laufzeit-Image ohne Build-Werkzeuge), läuft als normaler Benutzer statt root
+- [docker-compose.yml](docker-compose.yml): `qdrant`, `mcp-docs`, `ingestor`, `api` mit
+  Healthchecks und Start-Reihenfolge
+- [.dockerignore](.dockerignore): nur Code und Lockfile gehen ins Image – nie `.env`, PDFs, Caches
+
+### Betrieb mit Docker (sobald Docker läuft)
+Voraussetzung: `.env` enthält `ANTHROPIC_API_KEY` **und** `API_KEY` (beliebiges Passwort, das du
+dann in der UI eingibst – ohne `API_KEY` bleibt die API absichtlich geschlossen).
+
+- **Starten:** `docker compose up --build -d` → http://127.0.0.1:8000; Zustand mit `docker compose ps`
+- **Erster Start dauert:** Modell-Download (1–3 Min.), danach indexiert der Ingestor alle 12 Berichte
+  (~20–25 Min.). Fragen gehen schon währenddessen, finden aber nur bereits indexierte Berichte.
+- **Fortschritt:** `docker compose logs -f ingestor`
+- **Spätere Starts:** unter einer Minute, nichts wird neu indexiert
+- **Stoppen:** `docker compose down` (Index, Gespräche, Modell bleiben erhalten)
+- **Zurücksetzen:** `docker compose down -v` (löscht alles, nächster Start indexiert neu)
+
+### Zum Verstehen
+- **Start-Reihenfolge per Healthcheck:** `qdrant` muss gesund sein → `mcp-docs` startet, lädt das
+  Modell und meldet sich gesund → erst dann starten `ingestor` und `api`. So lädt nur ein Dienst
+  das Modell herunter, und die API findet beim Start sicher ihre Tools.
+- **Volumes:** Benannte Docker-Speicher überleben `docker compose down`: `qdrant_data` (Index),
+  `api_data` (Gespräche), `models_cache` (Modell). Nur `-v` löscht sie.
+- **Umgebungsvariablen:** Deine `.env` gilt auch für die Container, aber Adressen wie
+  `QDRANT_URL` werden in `docker-compose.yml` fest auf die Container-Namen gesetzt – so stört eine
+  lokale `.env` mit `127.0.0.1` die Container nicht.
 
 ---
 
