@@ -1,4 +1,7 @@
+from pathlib import Path
+
 import pytest
+from fpdf import FPDF
 
 from assistant.config import Settings
 
@@ -16,5 +19,26 @@ def make_settings():
 
     def _make(**overrides: object) -> Settings:
         return Settings(_env_file=None, **overrides)
+
+    return _make
+
+
+@pytest.fixture
+def make_pdf(tmp_path: Path):
+    """Write a small PDF with one entry of `pages` per page ("" = page without text)."""
+
+    def _make(pages: list[str], name: str = "doc.pdf", **encryption: str) -> Path:
+        pdf = FPDF()
+        pdf.set_font("Helvetica", size=11)
+        for text in pages:
+            pdf.add_page()
+            if text:
+                pdf.multi_cell(0, 6, text)
+        if encryption:
+            pdf.set_encryption(**encryption)
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(bytes(pdf.output()))
+        return path
 
     return _make

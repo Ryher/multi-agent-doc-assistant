@@ -48,6 +48,10 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-ra"
+filterwarnings = [
+    # In-memory Qdrant ignores payload indexes and warns; the server (production) uses them.
+    "ignore:Payload indexes have no effect in the local Qdrant:UserWarning",
+]
 
 [dependency-groups]
 dev = [

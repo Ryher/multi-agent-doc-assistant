@@ -1,0 +1,4 @@
+# Einheitlich LF im Repo (wichtig für Linux-Container), Binärdateien unangetastet
+* text=auto eol=lf
+*.pdf binary
+*.png binary
