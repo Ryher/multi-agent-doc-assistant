@@ -23,7 +23,43 @@ geprüft wurde, was dabei zu verstehen ist, Abweichungen von der SPEC und offene
 
 ## Als Nächstes
 
-- **In Arbeit:** Phase 9 – Abschluss (README, offener Punkt „abgebrochene Frage“, Endkontrolle)
+- **v1 ist fertig.** Mögliche nächste Schritte stehen in der [README › Grenzen und Ideen für v2](README.md#grenzen-und-ideen-für-v2).
+
+---
+
+## Phase 9 – Abschluss ✅ (2026-12-15)
+
+### Gemacht
+- [README.md](README.md) für GitHub: Was es ist, Eval-Ergebnis, Architektur, Schnellstart, Grenzen
+- **Offener Punkt aus Phase 5 behoben:** Bricht eine Anfrage ab (Browser zu, Fehler), wird die
+  unbeantwortete Frage wieder aus dem Gespräch entfernt. Live geprüft: Anfrage nach 1 s
+  abgebrochen → Server meldet „removed the unanswered question“, der Thread ist wieder leer.
+  7 neue Tests, Gesamtsuite **252 grün**.
+
+### Akzeptanzkriterien (SPEC §10) – Endkontrolle
+
+| # | Kriterium | Ergebnis |
+|---|---|---|
+| 1 | Alle 4 Dienste starten, `/health` ok in < 60 s | ✅ erster Start ~45 s (inkl. Modell-Download), danach **14 s** |
+| 2 | Kleine PDF nach < 30 s suchbar, Löschen entfernt sie | ✅ **6 s** / **6 s** |
+| 3 | Antwort mit `[n]`-Belegen auf richtige Datei und Seite, auch auf Deutsch | ✅ Belegseite in 77 % der Eval-Antworten zitiert; deutsche Fragen live geprüft (UI, `ask.py`, API) |
+| 4 | Unbeantwortbare Frage → „nicht gefunden“ | ✅ 3/3 im Eval |
+| 5 | Folgefragen funktionieren und überleben API-Neustart | ✅ live im Docker-Stack geprüft |
+| 6 | Nie mehr als 2 Recherche-Runden | ✅ im Code erzwungen, durch Tests abgesichert |
+| 7 | `pytest` grün ohne Netzwerk, `ruff` sauber | ✅ 252 Tests, ruff sauber |
+| 8 | Retrieval-Trefferquote ≥ 0,7 | ✅ **0,846** |
+| 9 | MCP-Server aus externem Client nutzbar | ✅ Python-MCP-Client gegen den Container; lokal unter `http://127.0.0.1:8001/mcp` |
+
+### Rückblick: Was beim echten Betrieb gefunden wurde (und in Tests nicht auffiel)
+1. Englische Frage → deutsche Antwort (Prompt-Beispiel zog Richtung Deutsch)
+2. Folgeantwort „korrigierte“ grundlos die vorige, weil alte `[n]`-Nummern auf eine neue
+   Belegliste zeigten
+3. `localhost` kostet unter Windows ~2 s pro Anfrage
+4. Doppelte `API_KEY`-Zeile in der `.env`
+5. Abgebrochene Anfragen hinterließen Fragen ohne Antwort
+
+Gute Erinnerung: Fake-Modelle testen die *Logik* zuverlässig – wie sich das echte Modell und die
+echte Umgebung verhalten, zeigt erst der Probelauf. Deshalb hatte jede Phase beides.
 
 ---
 

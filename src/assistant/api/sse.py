@@ -11,6 +11,10 @@ Event mapping (LangGraph `astream_events`, version v2):
 - after the run                                        -> `done {thread_id, grounded}`
 - any exception                                        -> `error {message}`, then the stream ends
 
+A turn that fails or is cancelled before it produced a final answer is rolled back: its question
+is removed from the thread again (`discard_unanswered_turn`), so the history never shows a
+question without an answer and the next turn does not see two user messages in a row.
+
 `stream_until_disconnect` runs the event source in its own task, sends keep-alive comments while
 the agents work silently and cancels the run when the client goes away.
 """
@@ -22,11 +26,14 @@ import contextlib
 import json
 import logging
 import time
+import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage
+from langgraph.graph import END
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import StateUpdate
 
 from assistant.graph import Grade, numbered_sources
 from assistant.graph.builder import ANSWER, GRADER, NODE_NAMES, RESEARCH, ROUTER
@@ -99,20 +106,79 @@ def retry_reason(update: Any) -> str | None:
     return f"{RETRY_REASON} Nicht belegt: " + "; ".join(claims)
 
 
+async def discard_unanswered_turn(
+    graph: CompiledStateGraph, config: dict[str, Any], message_id: str
+) -> bool:
+    """Remove the question `message_id` (and anything after it) if no final answer followed.
+
+    Called after a failed or cancelled turn. A turn that already stored its final answer (e.g.
+    cancelled right after the grader) is left alone. The per-turn fields stay as they are: the
+    router resets them next turn. Never raises; failures are logged. Returns True if it removed.
+    """
+    try:
+        snapshot = await graph.aget_state(config)
+        messages = (snapshot.values or {}).get("messages") or []
+        start = next((i for i, m in enumerate(messages) if m.id == message_id), None)
+        if start is None:
+            return False  # the question never reached the checkpoint
+        turn = messages[start:]
+        if any(isinstance(m, AIMessage) and not m.tool_calls for m in turn[1:]):
+            return False  # answered: a completed turn is never touched
+        removals = [RemoveMessage(id=m.id) for m in turn if m.id]
+        # First superstep: remove the messages; second: drop the interrupted run's pending
+        # tasks, so the thread is idle again (as after a completed turn).
+        await graph.abulk_update_state(
+            config,
+            [[StateUpdate({"messages": removals}, ROUTER)], [StateUpdate(None, END)]],
+        )
+    except Exception:
+        logger.exception(
+            "Thread %s: could not remove the unanswered question",
+            config["configurable"].get("thread_id"),
+        )
+        return False
+    logger.info(
+        "Thread %s: removed the unanswered question of the aborted turn",
+        config["configurable"].get("thread_id"),
+    )
+    return True
+
+
+# Strong references to running cleanups (the event loop only keeps weak ones).
+_cleanups: set[asyncio.Task[bool]] = set()
+
+
+async def _rollback_turn(
+    graph: CompiledStateGraph, config: dict[str, Any], message_id: str
+) -> None:
+    """Run `discard_unanswered_turn` so that cancelling the caller does not cancel it.
+
+    The cleanup runs in its own task behind `asyncio.shield`: if the caller is cancelled
+    (again) while waiting, the wait ends but the cleanup still finishes in the background.
+    """
+    task = asyncio.ensure_future(discard_unanswered_turn(graph, config, message_id))
+    _cleanups.add(task)
+    task.add_done_callback(_cleanups.discard)
+    await asyncio.shield(task)
+
+
 async def graph_events(
     graph: CompiledStateGraph, message: str, thread_id: str
 ) -> AsyncIterator[str]:
     """Run one turn of `graph` in thread `thread_id` and yield it as SSE strings.
 
     Exceptions end the stream with an `error` event; cancellation propagates (and cancels the run).
+    Either way, an unanswered question of this turn is removed from the thread again.
     """
     config = {"configurable": {"thread_id": thread_id}}
     started = time.perf_counter()
     retried = False
+    # An explicit id, so a failed turn's question can be removed again (`RemoveMessage`).
+    question_id = f"q-{uuid.uuid4().hex}"
+    question = HumanMessage(message, id=question_id)
+    rollback_pending = True  # until the run has finished or the rollback has run
     try:
-        async for event in graph.astream_events(
-            {"messages": [HumanMessage(message)]}, config, version="v2"
-        ):
+        async for event in graph.astream_events({"messages": [question]}, config, version="v2"):
             kind = event["event"]
             if kind == "on_chat_model_stream":
                 if event.get("metadata", {}).get("langgraph_node") == ANSWER:
@@ -131,6 +197,7 @@ async def graph_events(
                     if reason is not None:
                         retried = True
                         yield format_sse("retry", {"reason": reason})
+        rollback_pending = False  # the graph finished: the turn's answer is stored
 
         values = (await graph.aget_state(config)).values
         sources = numbered_sources(values.get("evidence") or [])
@@ -150,7 +217,14 @@ async def graph_events(
         yield format_sse("done", {"thread_id": thread_id, "grounded": bool(grounded)})
     except Exception as exc:
         logger.exception("Thread %s: graph run failed", thread_id)
+        if rollback_pending:
+            # Before the error event, so a client reloading the thread sees the rolled-back state.
+            rollback_pending = False
+            await _rollback_turn(graph, config, question_id)
         yield format_sse("error", {"message": ERROR_MESSAGE.format(error=type(exc).__name__)})
+    finally:
+        if rollback_pending:  # cancelled (client gone) or closed before the run finished
+            await _rollback_turn(graph, config, question_id)
 
 
 async def stream_until_disconnect(

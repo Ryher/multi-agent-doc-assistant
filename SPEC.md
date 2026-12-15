@@ -1,6 +1,7 @@
 # SPEC – Multi-Agent-Dokumentenassistent
 
-> Status: Entwurf v2 · 2026-12-15 (Claude statt Azure, lokale BGE-Embeddings, FinanceBench)
+> Status: **v1 umgesetzt** · 2026-12-15 (Claude statt Azure, lokale BGE-Embeddings, FinanceBench) –
+> alle Akzeptanzkriterien (§10) erfüllt, siehe [FORTSCHRITT.md](FORTSCHRITT.md)
 
 ## 1. Ziel
 
@@ -403,5 +404,6 @@ Diese Punkte waren nicht abgefragt; ich habe sie festgelegt:
 | 2026-12-15 | Phase 5: API ohne `API_KEY` geschlossen (503), Validierung, ein Turn pro Thread, Keep-alive/Abbruch, `/health`-Format (§7) |
 | 2026-12-15 | Phase 7: MCP-Port 8001 an `127.0.0.1` veröffentlicht (Eval, lokale MCP-Clients) (§3) |
 | 2026-12-15 | Frühere Antworten gehen ohne `[n]`-Marker an die Modelle (Nummern zeigten auf alte Belegliste) |
+| 2026-12-15 | Phase 9: Bricht ein Turn ab (Client trennt, Fehler), wird die unbeantwortete Frage wieder aus dem Thread entfernt |
 | 2026-12-15 | Phase 8: Eval-Lauf 1 erfüllt Kriterium 8 (0,846). Prompt-Verbesserungen für Rechenfragen entworfen, aber zurückgenommen, weil das Budget für einen Vergleichslauf fehlte – nur Gemessenes bleibt im Code |
 | 2026-12-15 | Lokal (außerhalb Docker) `127.0.0.1` statt `localhost` in URLs: unter Windows kostet `localhost` ~2 s pro Anfrage (IPv6-Fehlversuch) |

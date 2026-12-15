@@ -129,7 +129,7 @@ Englisch, einmal auf Deutsch) mit korrekten Belegen.
 - [x] `api/auth.py`: `X-API-Key`-Abhängigkeit für `/api/*`
 - [x] Tests mit `httpx.AsyncClient` und Fake-Graph: SSE-Reihenfolge, 401 ohne Key, Thread-Verlauf
 - [x] Manuell: `curl -N`, deutsche Folgefrage, Verlauf nach API-Neustart, echte UI im Browser
-- [ ] Offen: abgebrochener Turn (Client trennt) hinterlässt die Frage ohne Antwort im Verlauf
+- [x] Abgebrochener Turn (Client trennt) hinterlässt die Frage ohne Antwort im Verlauf → in Phase 9 behoben
 
 **Fertig wenn:** `curl -N` auf `/api/chat` zeigt den Event-Stream; Folgefrage im selben
 Thread nutzt den Kontext.
@@ -168,6 +168,7 @@ aus SPEC §10.
 
 ## Phase 9 – Abschluss
 
-- [ ] `README.md`: Was es ist, Architekturdiagramm, Schnellstart, Eval-Ergebnis, Designentscheidungen
-- [ ] Alle Akzeptanzkriterien aus SPEC §10 einmal komplett durchgehen
-- [ ] Offene Ideen für v2 notieren (Hybrid-Suche, Reranking, Tabellenextraktion, Tracing, Azure OpenAI als Anbieter)
+- [x] `README.md`: Was es ist, Architekturdiagramm, Schnellstart, Eval-Ergebnis, Designentscheidungen
+- [x] Alle Akzeptanzkriterien aus SPEC §10 einmal komplett durchgehen (Ergebnis in FORTSCHRITT.md)
+- [x] Offene Ideen für v2 notieren (Hybrid-Suche, Reranking, Tabellenextraktion, Tracing, Azure OpenAI als Anbieter)
+- [x] Offener Punkt aus Phase 5 behoben: abgebrochene/fehlgeschlagene Turns hinterlassen keine Frage ohne Antwort

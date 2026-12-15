@@ -4,7 +4,14 @@ import asyncio
 import uuid
 
 import pytest
-from api_fakes import AUTH, client_for, make_app, make_graph, parse_sse
+from api_fakes import (
+    AUTH,
+    StreamingScriptedChatModel,
+    client_for,
+    make_app,
+    make_graph,
+    parse_sse,
+)
 from graph_fakes import FakeSearch, ScriptedChatModel, hit, tool_calls
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
@@ -14,6 +21,8 @@ from assistant.api.sse import (
     BUSY_MESSAGE,
     KEEPALIVE,
     RESEARCH_AGAIN_MESSAGE,
+    _rollback_turn,
+    discard_unanswered_turn,
     format_sse,
     graph_events,
     retry_reason,
@@ -346,3 +355,186 @@ async def test_sources_follow_evidence_numbering():
     sources = dict(events)["sources"]
     # Evidence is sorted by score, and so are the [n] numbers of the answer prompt.
     assert [(s["n"], s["page"]) for s in sources] == [(1, 2), (2, 1)]
+
+
+# --- rollback of failed / cancelled turns -------------------------------------------------------
+
+
+def fail(messages):
+    raise RuntimeError("model down")
+
+
+async def history(app, thread_id: str):
+    """(status code, [(role, content)]) of `GET /api/threads/{thread_id}`."""
+    async with client_for(app) as client:
+        response = await client.get(f"/api/threads/{thread_id}", headers=AUTH)
+    if response.status_code != 200:
+        return response.status_code, []
+    return 200, [(m["role"], m["content"]) for m in response.json()["messages"]]
+
+
+def conversation(call) -> list[str]:
+    return [m.content for m in call if isinstance(m, HumanMessage | AIMessage)]
+
+
+async def test_failed_turn_leaves_no_dangling_question():
+    graph, tools, model, _ = make_graph(
+        {"RouteDecision": [DIRECT, RESEARCH, DIRECT], "Grade": []},
+        # turn 1 ok; turn 2 fails in the answer node after research; turn 3 ok
+        ["Antwort 1.", tool_calls("q"), "Done.", fail, "Antwort 3."],
+    )
+    app = make_app(graph, tools)
+    async with client_for(app) as client:
+        for text in ("Frage 1", "Frage 2"):
+            response = await client.post(
+                "/api/chat", json={"thread_id": "t-fail", "message": text}, headers=AUTH
+            )
+    assert names(parse_sse(response.text))[-1] == "error"
+    assert await history(app, "t-fail") == (200, [("user", "Frage 1"), ("assistant", "Antwort 1.")])
+    assert (await graph.aget_state({"configurable": {"thread_id": "t-fail"}})).next == ()
+
+    async with client_for(app) as client:
+        response = await client.post(
+            "/api/chat", json={"thread_id": "t-fail", "message": "Frage 3"}, headers=AUTH
+        )
+    assert parse_sse(response.text)[-1][0] == "done"
+    # The model never sees the failed question: no two user messages in a row.
+    assert conversation(model.calls[-1]) == ["Frage 1", "Antwort 1.", "Frage 3"]
+    assert await history(app, "t-fail") == (
+        200,
+        [
+            ("user", "Frage 1"),
+            ("assistant", "Antwort 1."),
+            ("user", "Frage 3"),
+            ("assistant", "Antwort 3."),
+        ],
+    )
+
+
+async def test_failed_first_turn_leaves_no_thread():
+    graph, tools, *_ = make_graph({}, [])  # the router raises
+    app = make_app(graph, tools)
+    events = parse_sse((await post_chat(app, "Frage", "t-new")).text)
+    assert names(events)[-1] == "error"
+    assert await history(app, "t-new") == (404, [])
+
+
+def blocking_model(responses, block_on_call: int, started: asyncio.Event):
+    """Streaming fake model whose `block_on_call`-th call (1-based) hangs until cancelled."""
+    count = [0]
+
+    class Model(StreamingScriptedChatModel):
+        async def _astream(self, messages, stop=None, run_manager=None, **kwargs):
+            count[0] += 1
+            if count[0] == block_on_call:
+                started.set()
+                await asyncio.Event().wait()
+            async for chunk in super()._astream(messages, stop, run_manager, **kwargs):
+                yield chunk
+
+    return Model(responses=responses)
+
+
+async def run_turn(graph, message, thread_id, disconnected=None):
+    async def connected() -> bool:
+        return False
+
+    return [
+        item
+        async for item in stream_until_disconnect(
+            graph_events(graph, message, thread_id), disconnected or connected, poll_seconds=0.01
+        )
+    ]
+
+
+async def test_disconnect_leaves_no_dangling_question():
+    started = asyncio.Event()
+    model = blocking_model(["Antwort 1.", "Antwort 3."], block_on_call=2, started=started)
+    fast = ScriptedChatModel(structured={"RouteDecision": [DIRECT, DIRECT, DIRECT]})
+    graph = build_graph(model, fast, [], InMemorySaver(serde=checkpoint_serde()))
+
+    async def disconnected() -> bool:
+        return started.is_set()
+
+    assert "event: done" in (await run_turn(graph, "Frage 1", "t-gone"))[-1]
+    items = await run_turn(graph, "Frage 2", "t-gone", disconnected)
+    assert all("event: done" not in item for item in items)
+
+    app = make_app(graph)
+    assert await history(app, "t-gone") == (200, [("user", "Frage 1"), ("assistant", "Antwort 1.")])
+
+    assert "event: done" in (await run_turn(graph, "Frage 3", "t-gone"))[-1]
+    assert conversation(model.calls[-1]) == ["Frage 1", "Antwort 1.", "Frage 3"]
+    assert [role for role, _ in (await history(app, "t-gone"))[1]] == ["user", "assistant"] * 2
+
+
+async def test_cancelled_consumer_rolls_back_turn():
+    # Starlette-style: the task that iterates the events is cancelled directly.
+    started = asyncio.Event()
+    model = blocking_model([], block_on_call=1, started=started)
+    fast = ScriptedChatModel(structured={"RouteDecision": [DIRECT]})
+    graph = build_graph(model, fast, [], InMemorySaver(serde=checkpoint_serde()))
+
+    async def consume():
+        async for _ in graph_events(graph, "Frage", "t-cancel"):
+            pass
+
+    task = asyncio.create_task(consume())
+    await asyncio.wait_for(started.wait(), 1)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    snapshot = await graph.aget_state({"configurable": {"thread_id": "t-cancel"}})
+    assert snapshot.values.get("messages") == []
+
+
+async def test_rollback_survives_cancellation_of_the_caller():
+    graph, *_ = make_graph({"RouteDecision": []}, [])
+    config = {"configurable": {"thread_id": "t-shield"}}
+    with pytest.raises(AssertionError):  # router: nothing scripted
+        await graph.ainvoke({"messages": [HumanMessage("Frage", id="q-1")]}, config)
+
+    gate = asyncio.Event()
+    original = graph.abulk_update_state
+
+    async def slow_update(*args, **kwargs):
+        await gate.wait()
+        return await original(*args, **kwargs)
+
+    graph.abulk_update_state = slow_update
+    caller = asyncio.create_task(_rollback_turn(graph, config, "q-1"))
+    await asyncio.sleep(0.01)
+    caller.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await caller
+    gate.set()
+    for _ in range(100):
+        if not (await graph.aget_state(config)).values.get("messages"):
+            break
+        await asyncio.sleep(0.01)
+    assert (await graph.aget_state(config)).values.get("messages") == []
+
+
+async def test_completed_turn_is_not_rolled_back():
+    graph, tools, *_ = make_graph({"RouteDecision": [DIRECT]}, ["Hallo!"])
+    app = make_app(graph, tools)
+    assert parse_sse((await post_chat(app, "Hallo", "t-ok")).text)[-1][0] == "done"
+    config = {"configurable": {"thread_id": "t-ok"}}
+    question = (await graph.aget_state(config)).values["messages"][0]
+
+    # E.g. cancelled after the final answer was stored: the turn stays as it is.
+    assert await discard_unanswered_turn(graph, config, question.id) is False
+    assert await history(app, "t-ok") == (200, [("user", "Hallo"), ("assistant", "Hallo!")])
+
+
+async def test_rollback_failure_is_logged_not_raised(caplog):
+    graph, tools, *_ = make_graph({}, [])  # the router raises
+
+    async def broken(*args, **kwargs):
+        raise RuntimeError("checkpointer down")
+
+    graph.abulk_update_state = broken
+    events = parse_sse((await post_chat(make_app(graph, tools), "Frage", "t-broken")).text)
+    assert names(events) == ["status", "error"]
+    assert "AssertionError" in events[-1][1]["message"]
+    assert "could not remove the unanswered question" in caplog.text
