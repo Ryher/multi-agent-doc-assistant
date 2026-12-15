@@ -64,16 +64,16 @@ Haken setzen, sobald ein Schritt erledigt **und** geprüft ist.
 
 ## Phase 1 – RAG-Kern
 
-- [ ] `scripts/fetch_financebench.py`: lädt das Open Sample (Fragen-JSONL + Dokument-Metadaten),
+- [x] `scripts/fetch_financebench.py`: lädt das Open Sample (Fragen-JSONL + Dokument-Metadaten),
       wählt die N Berichte mit den meisten Fragen (Standard 12), lädt deren PDFs nach `data/docs/`,
       schreibt die zugehörigen Fragen nach `eval/financebench_questions.jsonl`; idempotent
-- [ ] Seitennummerierung des Datensatzes (0- oder 1-basiert) an 2–3 Fragen gegen `pypdf` prüfen
+- [x] Seitennummerierung des Datensatzes (0- oder 1-basiert) an 2–3 Fragen gegen `pypdf` prüfen
       und im Skript dokumentieren
-- [ ] `rag/pdf.py`: Seiten-Texte mit Seitennummer; leere/kaputte PDFs → klarer Fehler
-- [ ] `rag/chunking.py`: Chunks pro Seite, 1000/150, Werte aus Config
-- [ ] `rag/store.py`: Collection anlegen (idempotent, Payload-Index `source`), Upsert mit
+- [x] `rag/pdf.py`: Seiten-Texte mit Seitennummer; leere/kaputte PDFs → klarer Fehler
+- [x] `rag/chunking.py`: Chunks pro Seite, 1000/150, Werte aus Config
+- [x] `rag/store.py`: Collection anlegen (idempotent, Payload-Index `source`), Upsert mit
       deterministischen IDs, Löschen nach `source`, Suche mit optionalem Filter, Dokumentliste
-- [ ] Tests mit In-Memory-Qdrant, Fake-Embeddings und per `fpdf2` erzeugten Test-PDFs
+- [x] Tests mit In-Memory-Qdrant, Fake-Embeddings und per `fpdf2` erzeugten Test-PDFs
 
 **Fertig wenn:** Test indexiert eine Test-PDF, findet einen bekannten Satz mit korrekter
 Seite, erneutes Indexieren erzeugt keine Duplikate, Löschen entfernt alle Chunks. Manuell: ein
@@ -103,15 +103,16 @@ die tatsächliche Indexierdauer auf CPU messen und notieren).
 
 ## Phase 4 – Agenten-Graph
 
-- [ ] `graph/state.py` mit `Evidence`, `Grade`, `AgentState`
-- [ ] `graph/prompts.py`: alle Prompts zentral
-- [ ] Knoten `router`, `research` (Tool-Loop, max. 3 Aufrufe, Evidence deduplizieren),
+- [x] `graph/state.py` mit `Evidence`, `Grade`, `AgentState`
+- [x] `graph/prompts.py`: alle Prompts zentral
+- [x] Knoten `router`, `research` (Tool-Loop, max. 3 Aufrufe, Evidence deduplizieren),
       `answer` (Belege `[n]`, „nicht gefunden"-Fall), `grader`
-- [ ] `builder.py`: Kanten und Bedingungen laut SPEC §4.1, Reset der Turn-Felder,
+- [x] `builder.py`: Kanten und Bedingungen laut SPEC §4.1, Reset der Turn-Felder,
       Tools werden injiziert (Tests ohne MCP möglich)
-- [ ] Tests mit Fake-Modellen und Fake-Tool: direct-Pfad, research-Pfad, Prüfer lehnt ab →
+- [x] Tests mit Fake-Modellen und Fake-Tool: direct-Pfad, research-Pfad, Prüfer lehnt ab →
       zweite Runde, Prüfer lehnt zweimal ab → Ende mit `grounded=false`, leere Evidence
-- [ ] Kleines Skript `scripts/ask.py "Frage"` zum manuellen Testen gegen echte Dienste
+- [x] Kleines Skript `scripts/ask.py "Frage"` zum manuellen Testen gegen echte Dienste
+- [ ] Manueller Test mit `ask.py` gegen echtes Claude + MCP (wartet auf Phase 3 und `.env`)
 
 **Fertig wenn:** Tests grün; `scripts/ask.py` beantwortet eine FinanceBench-Frage (einmal auf
 Englisch, einmal auf Deutsch) mit korrekten Belegen.
@@ -130,10 +131,11 @@ Thread nutzt den Kontext.
 
 ## Phase 6 – Chat-UI
 
-- [ ] `static/index.html`: Verlauf, Statuszeile, Token-Streaming, `retry` ersetzt Text,
+- [x] `static/index.html`: Verlauf, Statuszeile, Token-Streaming, `retry` ersetzt Text,
       aufklappbare Quellen, Hinweis bei `grounded=false`, „Neues Gespräch", Dokumentliste,
       API-Key-Abfrage mit `localStorage`
-- [ ] SSE per `fetch` + `ReadableStream` (weil POST mit Header; `EventSource` kann das nicht)
+- [x] SSE per `fetch` + `ReadableStream` (weil POST mit Header; `EventSource` kann das nicht)
+- [x] `scripts/mock_sse_server.py`: Mock-API zum Ausprobieren der UI ohne echtes Backend
 
 **Fertig wenn:** Im Browser lässt sich ein komplettes Gespräch mit Quellen führen.
 

@@ -7,20 +7,136 @@ geprüft wurde, was dabei zu verstehen ist, Abweichungen von der SPEC und offene
 
 - [ ] Docker Desktop installieren (nötig ab Phase 2 für Qdrant, Phase 7 für `docker compose`)
 - [ ] `.env` im Projektordner anlegen mit `ANTHROPIC_API_KEY=...` (nötig ab Phase 4)
-- [ ] Git-Remote anlegen und mir die URL geben, dann pushe ich die lokalen Commits
+- [x] Git-Remote angelegt: https://github.com/Ryher/multi-agent-doc-assistant (Phase 0 gepusht)
 
 ## Arbeitsweise
 
-- Phasen aus [PLAN.md](PLAN.md) werden der Reihe nach von Subagenten gebaut und von mir geprüft.
-- Pro abgeschlossener Phase ein lokaler Commit auf `main`.
+- Phasen aus [PLAN.md](PLAN.md) werden von Subagenten gebaut und von mir geprüft. Unabhängige
+  Phasen laufen parallel: 1 + 4 + 6 gleichzeitig, danach 2 + 3, dann 5 → 7 → 8.
+- Pro abgeschlossener Phase ein Commit auf `main`, danach Push nach GitHub.
 - Weicht etwas beim Bauen von der [SPEC.md](SPEC.md) ab, wird die SPEC angepasst und die
   Entscheidung in SPEC §12 und hier vermerkt.
 
 ---
 
-## Phase 1 – RAG-Kern
+## Als Nächstes
 
-*In Arbeit.*
+- Phase 2 – Ingestor und Phase 3 – MCP-Server (parallel), danach echter Test von Phase 4 mit `ask.py`
+- (Pause für deinen Neustart wegen Docker – Stand ist komplett committet und gepusht.)
+
+---
+
+## Phase 4 – Agenten-Graph ✅ (mit Fakes; echter Test folgt nach Phase 3)
+
+### Gebaut
+- [src/assistant/graph/state.py](src/assistant/graph/state.py): gemeinsamer Zustand aller Knoten
+- [src/assistant/graph/prompts.py](src/assistant/graph/prompts.py): alle Anweisungen an Claude
+- [src/assistant/graph/nodes/](src/assistant/graph/nodes/): `router`, `research`, `answer`, `grader`
+- [src/assistant/graph/builder.py](src/assistant/graph/builder.py): `build_graph(model, fast_model, tools, checkpointer)`
+- [scripts/ask.py](scripts/ask.py): eine Frage im Terminal stellen (sobald MCP-Server + Key da sind)
+
+### Geprüft
+43 Graph-Tests mit nachgebauten („Fake“-)Modellen, die vorgegebene Antworten liefern. Alle vier
+Wege sind abgedeckt: direkt · Recherche ok · eine Wiederholung · zwei Ablehnungen → Abbruch
+mit `grounded=false`. Dazu: Tool-Limit 3, Duplikate, Gedächtnis über mehrere Turns, Speichern in SQLite.
+
+### Zum Verstehen
+- **Wie der Graph Folgefragen versteht:** Der Checkpointer speichert pro Gespräch (`thread_id`)
+  die Nachrichten. Bei „Und 2021?“ sieht der Recherche-Agent den Verlauf und macht daraus eine
+  vollständige englische Suchanfrage („AMD revenue 2021“).
+- **Was ins Gedächtnis kommt – und was nicht:** Nur die finale Antwort. Verworfene Entwürfe und
+  die Suchergebnisse bleiben draußen, sonst würde das Gespräch mit jeder Frage länger und teurer
+  und Claude würde von alten, abgelehnten Entwürfen beeinflusst.
+- **Testen ohne echtes LLM:** Das Fake-Modell bekommt ein Drehbuch („antworte zuerst mit
+  Tool-Aufruf X, dann mit Text Y“) und protokolliert, was es gefragt wurde. So prüfen wir
+  die *Logik* des Graphen – ob Claude *gut* antwortet, misst später das Eval.
+- **Structured Output:** Router und Prüfer müssen maschinenlesbar antworten
+  (`{"route": "research"}`, `{"grounded": false, ...}`). Claude bekommt dafür ein JSON-Schema
+  vorgegeben und hält sich garantiert daran.
+- **Sicherheitsnetz:** Hat der Router „Recherche“ entschieden, *muss* gesucht werden. Sucht
+  Claude trotzdem nicht, wird es einmal ermahnt; hilft das nicht, sucht der Knoten selbst.
+
+### Abweichungen (SPEC §4.3, §4.4, §12)
+Neues State-Feld `grounded`; Quellen hängen an der finalen Antwort (für die Verlaufsansicht);
+Structured Output per JSON-Schema; erzwungene Mindestsuche.
+
+---
+
+## Phase 6 – Chat-UI ✅ (gegen Mock-Server; echter Test folgt mit Phase 5)
+
+### Gebaut
+- [src/assistant/api/static/index.html](src/assistant/api/static/index.html): eine Datei, reines
+  HTML/CSS/JS, kein Build, keine externen Quellen. Verlauf, Statuszeile, gestreamte Antwort,
+  `[n]`-Belege klickbar → springt zur Quelle, Hinweis bei unbelegter Antwort, Dokumentliste,
+  Stop-Knopf, Hell/Dunkel, funktioniert ab 375 px Breite.
+- [scripts/mock_sse_server.py](scripts/mock_sse_server.py): Schein-Backend mit fertigen Antworten.
+
+### Selbst ausprobieren
+`uv run python scripts/mock_sse_server.py` → http://127.0.0.1:8000 → Key `dev`.
+Normale Frage = Recherche-Weg mit `retry`; „hallo“ = direkter Weg; „fehler“ = Fehlerfall.
+
+### Geprüft
+Headless Chrome: 34/34 Prüfschritte (Key-Abfrage, Streaming, Retry, Quellen, Neuladen,
+Neues Gespräch, Stop, Fehler, Mobil-Layout). Der SSE-Parser wurde mit >300 zufälligen
+Zerstückelungen des Streams getestet – jedes Mal identisches Ergebnis.
+
+### Zum Verstehen
+- **Warum nicht `EventSource`?** Der Browser-Standard für SSE kann nur GET und keine eigenen
+  Header – wir brauchen POST (Frage im Body) und `X-API-Key`. Deshalb liest die Seite den
+  Antwort-Stream selbst Stück für Stück (`fetch` + `ReadableStream`) und zerlegt ihn in Events.
+- **Warum ist das knifflig?** Netzwerk-Pakete halten sich nicht an Event-Grenzen: Ein Event
+  kann mitten im Wort, mitten in einem Umlaut (UTF-8-Bytes) oder zwischen `\r` und `\n`
+  zerschnitten ankommen. Der Parser puffert, bis ein Event vollständig ist.
+- **Sicherheit:** Modellantworten und Dokumenttexte gelten als nicht vertrauenswürdig. Sie werden
+  nie als HTML eingefügt, sondern immer als reiner Text – ein `<script>` in einem PDF kann so
+  nichts ausrichten. Zusätzlich verbietet eine Content-Security-Policy fremde Quellen.
+
+### Abweichungen (SPEC §7.1, §12)
+Client erzeugt die `thread_id`; Antwortformate für Thread-Verlauf und Dokumentliste festgelegt.
+
+---
+
+## Phase 1 – RAG-Kern ✅ (2026-12-15)
+
+### Gebaut
+- [scripts/fetch_financebench.py](scripts/fetch_financebench.py): lädt Datensatz, wählt die 12
+  Berichte mit den meisten Fragen → **12 PDFs, 2 158 Seiten, 52 Fragen**
+  (`data/docs/`, `eval/financebench_questions.jsonl`, beides nicht im Repo).
+- [src/assistant/rag/pdf.py](src/assistant/rag/pdf.py): Text pro Seite aus PDFs
+- [src/assistant/rag/chunking.py](src/assistant/rag/chunking.py): Abschnitte à ~1000 Zeichen, nie über Seitengrenzen
+- [src/assistant/rag/store.py](src/assistant/rag/store.py): alles rund um Qdrant – anlegen,
+  einfügen, löschen, suchen, auflisten
+- [scripts/try_search.py](scripts/try_search.py): Suche mit dem echten Modell ausprobieren
+
+### Geprüft
+68 Tests grün (offline). Manuell mit echtem `bge-base` am AMD-10-K (121 Seiten):
+
+| | Wert |
+|---|---|
+| Modell-Download (einmalig) | 24 s, 209 MB |
+| Text extrahieren | 14 s → 520 Chunks |
+| Einbetten + Speichern | 74 s (~0,15 s pro Chunk) |
+| Eine Suche | 30–45 ms |
+| Treffer der Belegseite in Top 5 | **4 von 7 Fragen** |
+
+### Zum Verstehen
+- **Was im Speicher liegt:** Pro Chunk ein Vektor (768 Zahlen) plus „Payload“: Datei, Seite,
+  Text, Hash. Gesucht wird über den Vektor, angezeigt wird die Payload.
+- **Deterministische IDs:** Die ID eines Chunks wird aus `Datei:Nummer` berechnet. Indexiert man
+  dieselbe Datei nochmal, überschreibt sie sich selbst statt Duplikate zu erzeugen.
+- **Warum 3 von 7 Fragen danebengingen:** Die Fehlschläge sind fast alle Fragen zu Tabellen
+  (z. B. Umsatz nach Segment). `pypdf` macht aus Tabellen Fließtext ohne Spaltenstruktur – die
+  Zahlen verlieren ihren Zusammenhang, der Vektor passt schlecht zur Frage. Das Eval in Phase 8
+  wird zeigen, wie groß das Problem insgesamt ist. Mögliche Verbesserungen: Recherche-Agent
+  sucht mehrfach mit anderen Formulierungen (macht er schon), Hybrid-Suche, bessere
+  Tabellenextraktion.
+- **Seitennummern:** Der Datensatz zählt ab 0, wir ab 1 – an allen 64 Belegen überprüft.
+
+### Abweichungen (SPEC §12)
+- Erste Indexierung aller 12 Berichte dauert auf der CPU **~20–25 Minuten** (nur einmal; danach
+  im Volume gespeichert). Akzeptanzkriterium „< 30 s“ gilt nur noch für kleine PDFs.
+- Auswahl enthält auch zwei Quartalsberichte (10-Q) und eine Earnings-Mitteilung.
+- fastembed lädt eine optimierte ONNX-Fassung von `bge-base` (gleiche Vektoren, schneller).
 
 ---
 

@@ -5,7 +5,7 @@
 ## 1. Ziel
 
 Ein Assistent beantwortet Fragen zu Firmendokumenten (PDF) mit Quellenangaben.
-Als Dokumente dienen echte Geschäftsberichte (10-K) aus dem öffentlichen Datensatz
+Als Dokumente dienen echte Finanzberichte (überwiegend 10-K, dazu 10-Q und Earnings Releases) aus dem öffentlichen Datensatz
 **FinanceBench**, der passende Fragen mit Referenzantworten und Belegseiten mitbringt.
 Mehrere Agenten arbeiten in einem LangGraph-Graphen zusammen: Ein Router entscheidet,
 ob recherchiert werden muss, ein Recherche-Agent durchsucht die Dokumente über ein MCP-Tool,
@@ -31,7 +31,7 @@ Das Projekt ist ein **Portfolio- und Lernprojekt**: sauber gebaut, getestet, lok
 | Sprache | Python 3.12, Paketverwaltung mit `uv` |
 | Orchestrierung | LangGraph |
 | LLM | Anthropic Claude über `langchain-anthropic` (Modell-IDs per ENV, siehe §4.4) |
-| Embeddings | `BAAI/bge-base-en-v1.5` (768 Dim.), lokal auf der CPU über `fastembed` (ONNX, kein PyTorch) |
+| Embeddings | `BAAI/bge-base-en-v1.5` (768 Dim.), lokal auf der CPU über `fastembed` (ONNX, kein PyTorch; fastembed lädt die optimierte Fassung `Qdrant/bge-base-en-v1.5-onnx-Q`) |
 | Vektordatenbank | Qdrant (eigener Container) |
 | Tools | MCP-Server mit dem offiziellen `mcp`-SDK (FastMCP), Transport *Streamable HTTP* |
 | MCP-Client | `langchain-mcp-adapters` |
@@ -121,16 +121,27 @@ class AgentState(TypedDict):
     draft: str | None
     grade: Grade | None
     iterations: int    # Anzahl research-Runden in diesem Turn
+    grounded: bool | None  # Endergebnis des Turns: Prüfer-Urteil; False nach 2 abgelehnten Runden; True bei direct
 ```
 
-`evidence`, `draft`, `grade`, `iterations` werden zu Beginn jedes Turns zurückgesetzt;
-`messages` bleibt über den Checkpointer pro `thread_id` erhalten.
+Alle Felder außer `messages` werden zu Beginn jedes Turns (im Router) zurückgesetzt;
+`messages` bleibt über den Checkpointer pro `thread_id` erhalten. In `messages` landet pro Turn
+nur die **finale** Antwort als `AIMessage` – verworfene Entwürfe und Tool-Verkehr nicht. Die
+finale `AIMessage` trägt `additional_kwargs = {"sources": [...], "grounded": bool}`, damit
+`/api/threads/{id}` auch für alte Antworten Quellen zeigen kann. Der Checkpointer bekommt den
+Serializer `checkpoint_serde()` (registriert `Evidence`/`Grade` für die Deserialisierung).
+
+**Recherche ohne Suche gibt es nicht:** Ruft das Modell in einer Runde `search_documents` nicht
+auf, wird es einmal ausdrücklich dazu aufgefordert; tut es das wieder nicht, sucht der Knoten
+selbst mit der letzten Nutzerfrage. Beides zählt zum Limit von 3 Aufrufen.
 
 ### 4.4 Modelle
 
 - **Hauptmodell** für `research` und `answer`: Claude Sonnet (`CLAUDE_MODEL`, Standard `claude-sonnet-5-5`).
 - **Schnelles Modell** für `router` und `grader`: Claude Haiku (`CLAUDE_FAST_MODEL`, Standard `claude-haiku-5-5`).
-- Structured Output (Router, Prüfer) über `with_structured_output` mit Pydantic-Modellen.
+- Structured Output (Router, Prüfer) über `with_structured_output(..., method="json_schema")`
+  mit Pydantic-Modellen (nicht die LangChain-Standardmethode per erzwungenem Tool-Aufruf, die
+  Claude 5.5 nicht unterstützt).
 - Prompts liegen zentral in einem Modul, nicht verstreut in den Knoten.
 
 ## 5. RAG und Ingestion
@@ -151,6 +162,12 @@ class AgentState(TypedDict):
   - umbenannt → wie gelöscht + neu
 - Fehler bei einer Datei (z. B. kaputtes PDF, kein Text extrahierbar) werden geloggt und
   übersprungen, der Watcher läuft weiter.
+- Indexieren ersetzt ein Dokument immer komplett (übrig gebliebene Chunks einer längeren alten
+  Fassung werden gelöscht). `file_hash` wird erst geschrieben, wenn alle Chunks drin sind – ein
+  abgebrochener Lauf wird beim nächsten Abgleich also wiederholt.
+- **Dauer:** Auf der CPU braucht `bge-base` ca. 0,15 s pro Chunk (≈ 0,75 s pro Berichtsseite).
+  Die erste Indexierung aller 12 Berichte (~2 200 Seiten) dauert daher ~20–25 Minuten; danach
+  liegt alles im Qdrant-Volume, Neustarts indexieren nichts neu.
 - Zusätzlich `python -m assistant.ingest --once` für einen einmaligen Lauf (Tests, Debugging).
 
 ### 5.2 Verarbeitung
@@ -199,6 +216,15 @@ bedeutet: Collection löschen und neu indexieren.
 | `GET` | `/health` | Prüft Qdrant und MCP-Server, ohne Auth |
 
 Alle `/api/*`-Routen verlangen den Header `X-API-Key` (Wert aus ENV `API_KEY`).
+
+Festgelegt beim Bau der UI (Phase 6):
+- **`thread_id` erzeugt der Client** (UUID, im `localStorage`) und schickt sie immer mit; der
+  Server akzeptiert beliebige vom Client gewählte IDs. Ohne `thread_id` erzeugt der Server eine.
+- **`GET /api/threads/{id}`** liefert
+  `{thread_id, messages: [{role: "user"|"assistant", content, sources?, grounded?}]}` – Quellen und
+  `grounded` aus `additional_kwargs` der finalen Antworten (§4.3). Unbekannter Thread → 404.
+- **`GET /api/documents`** liefert eine Liste `[{source, pages, chunks, indexed_at}]`.
+- `index.html` nutzt relative Pfade (`api/chat`), funktioniert also auch unter einem Unterpfad.
 
 ### 7.2 SSE-Ereignisse von `/api/chat`
 
@@ -277,14 +303,16 @@ LOG_LEVEL=INFO
   und die passenden Fragen nach `eval/financebench_questions.jsonl`.
 - Bekannte Schwäche: Viele Fragen beziehen sich auf Tabellen, die `pypdf` nur als Fließtext
   extrahiert. Das Eval-Set macht sichtbar, wie stark das schadet (Ansatz für v2).
-- Die Seitennummern im Datensatz werden beim ersten Lauf gegen unsere Extraktion geprüft
-  (0- oder 1-basiert), damit die Trefferquote korrekt gemessen wird.
+- **Seitennummern:** `evidence_page_num` im Datensatz ist 0-basiert (an allen 64 Belegen gegen
+  `pypdf` geprüft). Unsere Seite = Datensatz-Seite + 1; die Fragen-Datei speichert beides.
+- **Aktuelle Auswahl (N = 12):** 12 Berichte, 2 158 Seiten, 52 Fragen. Die Regel „meiste Fragen“
+  wählt auch zwei 10-Qs und eine Earnings-Mitteilung (Ulta Beauty) – bewusst so gelassen.
 
 ## 10. Akzeptanzkriterien v1
 
 1. `docker compose up` startet alle vier Services; `/health` meldet nach < 60 s `ok`.
-2. Eine PDF in `./data/docs` ist nach < 30 s über `search_documents` auffindbar;
-   Löschen der Datei entfernt ihre Treffer.
+2. Eine kleine PDF (≤ 10 Seiten) in `./data/docs` ist nach < 30 s über `search_documents`
+   auffindbar; große Berichte entsprechend länger (§5.1). Löschen der Datei entfernt ihre Treffer.
 3. Eine FinanceBench-Frage liefert eine Antwort mit `[n]`-Belegen, die auf die richtige Datei
    und Seite zeigen – auch wenn die Frage auf Deutsch gestellt wird.
 4. Eine Frage, die die Dokumente nicht beantworten, führt zu „nicht gefunden" statt zu einer
@@ -323,3 +351,8 @@ Diese Punkte waren nicht abgefragt; ich habe sie festgelegt:
 | 2026-12-15 | Kein naiver RAG-Vergleich im Eval (vorerst) |
 | 2026-12-15 | Phase 0: BGE-Query-Präfix für Suchanfragen (fastembed setzt ihn nicht selbst) |
 | 2026-12-15 | Phase 0: `max_tokens` fest im Code (Sonnet 16 000, Haiku 4 096), keine `temperature` (Claude 5.5 erlaubt nur Standardwerte) |
+| 2026-12-15 | Phase 1: Akzeptanzkriterium 2 auf kleine PDFs beschränkt; Indexierdauer großer Berichte dokumentiert (§5.1) |
+| 2026-12-15 | Phase 1: Auswahl enthält auch 10-Q/Earnings; Datensatz-Seiten 0-basiert (§9.3) |
+| 2026-12-15 | Phase 4: State-Feld `grounded`; nur finale Antwort in der Historie, mit Quellen in `additional_kwargs` (§4.3) |
+| 2026-12-15 | Phase 4: Structured Output per `json_schema`; Recherche erzwingt mindestens eine Suche (§4.3, §4.4) |
+| 2026-12-15 | Phase 6: Client erzeugt `thread_id`; Antwortformate von `/api/threads/{id}` und `/api/documents` festgelegt (§7.1) |
