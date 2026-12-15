@@ -9,7 +9,7 @@ belegt ist – sonst wird nachrecherchiert.
 **Claude** (Sonnet + Haiku) · **LangGraph** · **MCP** · **Qdrant** · lokale Embeddings
 (`bge-base-en-v1.5`) · **FastAPI** mit Streaming · **Docker Compose**
 
-<!-- Screenshot der Chat-UI: docs/screenshot.png -->
+![Chat-UI: Smalltalk wird direkt beantwortet, Dokumentfragen mit Recherche und Quellen; rechts die indexierten Berichte](docs/screenshot.png)
 
 ## Ergebnis auf FinanceBench
 
