@@ -26,7 +26,28 @@ geprüft wurde, was dabei zu verstehen ist, Abweichungen von der SPEC und offene
 ## Als Nächstes
 
 - **In Arbeit:** Phase 2 – Ingestor
-- Danach: echter Test von Phase 4 mit `ask.py` (Claude + MCP), dann Phase 5 – API
+- Danach: Phase 5 – API
+
+---
+
+## Erster echter Durchlauf: Claude + MCP + Graph ✅
+
+Mit lokalem Qdrant (Ulta-Beauty-Bericht indexiert), MCP-Server und `scripts/ask.py`:
+
+| Frage | Ergebnis |
+|---|---|
+| *What were Ulta Beauty's net sales in Q4 fiscal 2022?* | Englische Antwort: $3,226.8 Mio., +18,2 % ggü. Vorjahr, Belege S. 1/6/8 · `grounded=True` |
+| *Und wie hoch war der Umsatz im gesamten Geschäftsjahr?* (Folgefrage, neuer Programmstart) | Deutsche Antwort: 10.208,6 Mio. US-$, +18,3 %, Beleg S. 1 · `grounded=True` |
+
+**Gefundener und behobener Fehler:** Beim ersten Versuch kam auf eine englische Frage eine
+deutsche Antwort. Ursache: Das Beispiel „German question → German answer“ im Antwort-Prompt
+hat Claude in Richtung Deutsch gezogen. Der Prompt nennt jetzt beide Richtungen und wiederholt
+die Regel am Ende ([prompts.py](src/assistant/graph/prompts.py)).
+
+**Was man hier sieht:** Die Folgefrage „Und … im gesamten Geschäftsjahr?“ enthält weder Firma
+noch Kennzahl. Der Recherche-Agent hat sie aus dem gespeicherten Verlauf (SQLite-Checkpointer)
+zu einer vollständigen englischen Suchanfrage ergänzt – genau dafür ist er ein Agent und keine
+feste Suche.
 
 ---
 

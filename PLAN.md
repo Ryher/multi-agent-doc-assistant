@@ -113,7 +113,7 @@ die tatsächliche Indexierdauer auf CPU messen und notieren).
 - [x] Tests mit Fake-Modellen und Fake-Tool: direct-Pfad, research-Pfad, Prüfer lehnt ab →
       zweite Runde, Prüfer lehnt zweimal ab → Ende mit `grounded=false`, leere Evidence
 - [x] Kleines Skript `scripts/ask.py "Frage"` zum manuellen Testen gegen echte Dienste
-- [ ] Manueller Test mit `ask.py` gegen echtes Claude + MCP (wartet auf Phase 3 und `.env`)
+- [x] Manueller Test mit `ask.py` gegen echtes Claude + MCP (Ulta-Bericht; EN-Frage + DE-Folgefrage)
 
 **Fertig wenn:** Tests grün; `scripts/ask.py` beantwortet eine FinanceBench-Frage (einmal auf
 Englisch, einmal auf Deutsch) mit korrekten Belegen.

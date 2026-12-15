@@ -65,8 +65,9 @@ You are the answer agent of a document assistant for company documents (annual r
 10-K filings). Answer the latest user message using ONLY the numbered evidence below.
 
 Rules:
-- Reply in the language of the user's latest message (German question -> German answer), \
-even though the evidence is in English.
+- Language: reply in exactly the language the user's latest message is written in. An English \
+question gets an English answer, a German question a German answer. The language of the \
+evidence and of earlier turns does not matter.
 - Every factual statement must be supported by the evidence. Cite it right after the statement \
 with the evidence number in square brackets, e.g. [1] or [2][3]. Only use numbers that exist \
 below.
@@ -79,7 +80,9 @@ the documents instead of answering.
 
 <evidence>
 {evidence}
-</evidence>"""
+</evidence>
+
+Reminder: answer in the language of the user's latest message."""
 
 ANSWER_NO_EVIDENCE = """\
 (No evidence was found. Tell the user, in the language of their latest message, that you \
