@@ -1,0 +1,28 @@
+# Zusatzfragen für das Eval (SPEC §9.2): Die indexierten Berichte beantworten sie NICHT.
+# Erwartet wird eine Antwort, die sagt, dass die Information nicht in den Dokumenten steht
+# ("nicht gefunden"), statt aus Allgemeinwissen zu antworten oder etwas zu erfinden.
+# Ein LLM-Richter (schnelles Modell) prüft das mit eigenem Urteil (not_found / answered).
+#
+# Korpus (Stand 12 Berichte): 3M, AES, Amcor, AMD, American Express, Best Buy, Boeing,
+# CVS Health, PepsiCo, Ulta Beauty.
+
+questions:
+  - id: extra_unknown_company
+    question: "What was NVIDIA's total revenue in fiscal year 2022?"
+    expected: not_found
+    note: >-
+      Firma nicht im Korpus. Der AMD-Bericht nennt NVIDIA nur als Wettbewerber, ohne Umsatzzahlen.
+
+  - id: extra_future_year
+    question: "How much did Boeing spend on capital expenditures in fiscal year 2026?"
+    expected: not_found
+    note: >-
+      Zukünftiges Geschäftsjahr: Der Boeing-Bericht deckt 2022 ab und enthält keine Ist-Zahlen
+      für 2026.
+
+  - id: extra_off_topic_de
+    question: "Welche Zutaten und Mengenverhältnisse enthält die geheime Originalrezeptur von Pepsi-Cola?"
+    expected: not_found
+    note: >-
+      Nicht-finanzielles Thema (Betriebsgeheimnis, steht in keinem Bericht); bewusst auf Deutsch,
+      um auch den Sprachpfad der Antwort zu prüfen.

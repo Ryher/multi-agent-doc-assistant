@@ -25,7 +25,11 @@ geprüft wurde, was dabei zu verstehen ist, Abweichungen von der SPEC und offene
 
 ## Als Nächstes
 
-- **In Arbeit:** Eval-Code für Phase 8 (noch ohne echten Lauf)
+- **In Arbeit:** Docker-Dateien für Phase 7 (noch ohne echten Lauf)
+- Eval-Code (Phase 8) ist fertig und getestet, der echte Lauf folgt gegen den Docker-Stack.
+  Metriken, die er misst: Belegseite unter den Top 5 · Belegseite überhaupt gefunden · richtiges
+  Dokument · Belegseite tatsächlich zitiert · Antwort korrekt (Haiku als Richter vergleicht mit der
+  Referenzantwort) · Belegquote · korrektes „nicht gefunden“ · Tokens und geschätzte Kosten.
 - Danach: BIOS-Neustart (SVM) → Phase 7 – Docker inkl. Erstindexierung aller 12 Berichte →
   voller Eval-Lauf gegen den Docker-Stack
 

@@ -42,7 +42,8 @@ Haken setzen, sobald ein Schritt erledigt **und** geprüft ist.
 │       └── static/index.html
 ├── tests/
 └── eval/
-    ├── questions.yaml
+    ├── extra_questions.yaml    # 3 unbeantwortbare Fragen (FinanceBench-Fragen kommen per Skript)
+    ├── data.py / metrics.py / judge.py / usage.py
     ├── run.py
     └── results/
 ```
@@ -155,8 +156,8 @@ aus SPEC §10.
 
 ## Phase 8 – Eval
 
-- [ ] `eval/extra_questions.yaml` mit 3 unbeantwortbaren Fragen
-- [ ] `eval/run.py`: FinanceBench-Fragen + Zusatzfragen durch den Graphen, Metriken laut
+- [x] `eval/extra_questions.yaml` mit 3 unbeantwortbaren Fragen
+- [x] `eval/run.py`: FinanceBench-Fragen + Zusatzfragen durch den Graphen, Metriken laut
       SPEC §9.2 (inkl. LLM-Richter), `--limit N`, Tabelle + JSON
 - [ ] Ersten Lauf auswerten; bei Trefferquote < 0,7 Chunking/`top_k`/Prompts anpassen
 
