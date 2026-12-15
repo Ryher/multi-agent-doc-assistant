@@ -12,7 +12,7 @@ from langchain_core.messages.tool import ToolCall
 from langchain_core.tools import BaseTool
 from pydantic import ValidationError
 
-from assistant.graph.nodes._util import last_user_text
+from assistant.graph.nodes._util import conversation_for_prompt, last_user_text
 from assistant.graph.prompts import (
     RESEARCH_MUST_SEARCH,
     RESEARCH_RETRY,
@@ -149,7 +149,7 @@ def make_research_node(
         )
 
     async def research(state: AgentState) -> dict[str, Any]:
-        messages: list[BaseMessage] = [system, *state["messages"]]
+        messages: list[BaseMessage] = [system, *conversation_for_prompt(state["messages"])]
         grade = state.get("grade")
         if grade is not None and not grade.grounded:
             messages.append(

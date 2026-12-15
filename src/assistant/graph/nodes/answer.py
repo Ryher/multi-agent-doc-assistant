@@ -7,6 +7,7 @@ from typing import Any
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 
+from assistant.graph.nodes._util import conversation_for_prompt
 from assistant.graph.prompts import (
     ANSWER_DIRECT_SYSTEM,
     ANSWER_NO_EVIDENCE,
@@ -41,7 +42,7 @@ def make_answer_node(model: BaseChatModel) -> AnswerNode:
     async def answer(state: AgentState) -> dict[str, Any]:
         if state.get("route") == "direct":
             response = await model.ainvoke(
-                [SystemMessage(ANSWER_DIRECT_SYSTEM), *state["messages"]]
+                [SystemMessage(ANSWER_DIRECT_SYSTEM), *conversation_for_prompt(state["messages"])]
             )
             text = response.text
             # Nothing to check against documents: the draft is final right away.
@@ -54,7 +55,7 @@ def make_answer_node(model: BaseChatModel) -> AnswerNode:
         evidence = state.get("evidence") or []
         messages: list[BaseMessage] = [
             SystemMessage(ANSWER_RESEARCH_SYSTEM.format(evidence=format_evidence(evidence))),
-            *state["messages"],
+            *conversation_for_prompt(state["messages"]),
         ]
         if not evidence:
             messages.append(HumanMessage(ANSWER_NO_EVIDENCE))

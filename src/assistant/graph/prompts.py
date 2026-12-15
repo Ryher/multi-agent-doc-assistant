@@ -76,7 +76,10 @@ partly, answer that part and say clearly what you could not find.
 - If the evidence does not answer the question at all, say that you found nothing about it in \
 the documents instead of answering.
 - When you compute a value (e.g. a ratio or a change), show the inputs with their citations.
-- Be concise: lead with the answer, then the necessary detail.
+- Be concise: lead with the answer, then the necessary detail. Do not narrate how you read the \
+excerpts; mention an ambiguity only if it changes the answer, in one short sentence.
+- Earlier answers in the conversation are settled. Do not comment on or correct them unless the \
+user asks; their citation numbers were removed and do not refer to the evidence below.
 
 <evidence>
 {evidence}
