@@ -25,8 +25,7 @@ geprüft wurde, was dabei zu verstehen ist, Abweichungen von der SPEC und offene
 
 ## Als Nächstes
 
-- **Wartet auf dich:** BIOS-Neustart (SVM), danach teste ich den Docker-Stack (Phase 7) und
-  starte den vollen Eval-Lauf. Docker-Dateien sind geschrieben, aber noch nie gelaufen.
+- **In Arbeit:** voller Eval-Lauf (Phase 8) gegen den Docker-Stack
 - Eval-Code (Phase 8) ist fertig und getestet, der echte Lauf folgt gegen den Docker-Stack.
   Metriken, die er misst: Belegseite unter den Top 5 · Belegseite überhaupt gefunden · richtiges
   Dokument · Belegseite tatsächlich zitiert · Antwort korrekt (Haiku als Richter vergleicht mit der
@@ -36,7 +35,38 @@ geprüft wurde, was dabei zu verstehen ist, Abweichungen von der SPEC und offene
 
 ---
 
-## Phase 7 – Docker ⏳ (Dateien fertig, echter Test nach dem BIOS-Neustart)
+## Phase 7 – Docker ✅ (2026-12-15)
+
+### Im echten Stack geprüft
+
+| Prüfung | Ergebnis |
+|---|---|
+| Build | Image 729 MB, alle drei App-Dienste aus einem Image |
+| Erster Start bis `/health` ok (inkl. Modell-Download) | ~45 s |
+| Erstindexierung 12 Berichte / 2 158 Seiten | **23,7 Min., 0 Fehler** |
+| Kriterium 2: kleine PDF hineinkopiert → suchbar | **6 s**, richtige Seite |
+| Kriterium 2: PDF gelöscht → aus dem Index | **~6 s** |
+| Kriterium 5: Folgefrage auf Deutsch, dann API-Neustart → Verlauf noch da | ✅ |
+| Kriterium 9: externer MCP-Client gegen den Container | ✅ beide Tools, Treffer mit Seite |
+| Volumes gehören dem App-Benutzer, Container laufen nicht als root | ✅ |
+
+### Beim Testen gefunden und behoben
+1. **`API_KEY` kam leer im Container an** – in deiner `.env` stand die Zeile doppelt (die leere
+   Vorlagenzeile weiter unten gewann). Von dir korrigiert.
+2. **Folgeantwort „korrigierte“ grundlos die vorige Antwort.** Ursache: Die alte Antwort enthielt
+   `[7]`, in der neuen Runde zeigte `[7]` aber auf eine ganz andere Textstelle. Claude hielt das
+   für einen Fehler. Jetzt werden die `[n]`-Marker aus früheren Antworten entfernt, bevor Claude
+   den Verlauf sieht (in der UI bleiben sie stehen). Dazu: Antworten erzählen nicht mehr, *wie*
+   sie die Auszüge gelesen haben – deutlich knapper.
+
+### Testen ohne Browser
+[scripts/api_smoke.py](scripts/api_smoke.py) stellt Fragen über die API und zeigt den
+Event-Strom mit Zeiten. Der API-Key wird dabei aus den Settings gelesen, nie angezeigt:
+`docker compose exec -T api python - "Frage?" < scripts/api_smoke.py`
+
+---
+
+## Phase 7 – Docker: Dateien
 
 ### Gebaut
 - [Dockerfile](Dockerfile): ein Image für Ingestor, MCP-Server und API; zweistufig (Bauen mit `uv`,

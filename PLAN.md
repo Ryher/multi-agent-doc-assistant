@@ -146,10 +146,11 @@ Thread nutzt den Kontext.
 
 ## Phase 7 – Docker
 
-- [ ] `Dockerfile`: Multi-Stage mit `uv`, schlankes Runtime-Image, Non-Root-User
-- [ ] `docker-compose.yml`: vier Services laut SPEC §3, Healthchecks, `depends_on` mit
+- [x] `Dockerfile`: Multi-Stage mit `uv`, schlankes Runtime-Image, Non-Root-User
+- [x] `docker-compose.yml`: vier Services laut SPEC §3, Healthchecks, `depends_on` mit
       `condition: service_healthy`, Volumes `qdrant_data`, `api_data`, `models_cache`, Bind-Mount `./data/docs`
-- [ ] Nur Port 8000 nach außen (8001 optional für den Inspector, auskommentiert)
+- [x] Nur Port 8000 nach außen; 8001 nur an `127.0.0.1` (Eval, lokale MCP-Clients)
+- [x] Im echten Stack geprüft: Kriterien 1, 2, 5, 9 (Kriterium 3/4/8 → Eval)
 
 **Fertig wenn:** Frischer Klon + `.env` + `docker compose up` erfüllt Akzeptanzkriterien 1–5
 aus SPEC §10.

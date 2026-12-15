@@ -60,9 +60,11 @@ services:
     depends_on:
       qdrant:
         condition: service_healthy
-    # For MCP clients on the host (e.g. MCP Inspector at http://127.0.0.1:8001/mcp):
-    # ports:
-    #   - "127.0.0.1:8001:8001"
+    # Only on the host's loopback: for the eval run (`python -m eval.run`) and MCP clients on this
+    # machine (e.g. Claude Desktop / MCP Inspector at http://127.0.0.1:8001/mcp). Not reachable
+    # from the network.
+    ports:
+      - "127.0.0.1:8001:8001"
     healthcheck:
       # No curl in the slim image; /health answers 503 (-> exception -> exit 1) if Qdrant is down.
       test:

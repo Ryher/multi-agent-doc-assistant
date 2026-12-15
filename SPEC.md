@@ -68,12 +68,16 @@ Vier Container, **ein gemeinsames Image** (unterschiedlicher Startbefehl) plus d
 | Service | Aufgabe | Port |
 |---|---|---|
 | `qdrant` | Vektorspeicher, Volume `qdrant_data` | 6333 (intern) |
-| `mcp-docs` | MCP-Server mit Suchtools, bettet Suchanfragen ein | 8001 (intern) |
+| `mcp-docs` | MCP-Server mit Suchtools, bettet Suchanfragen ein | 8001 (intern; Host nur `127.0.0.1`) |
 | `ingestor` | Überwacht `./data/docs`, indexiert PDFs | – |
+| `api` | FastAPI, Graph, Chat-UI, Volume `api_data` (SQLite) | 8000 (nach außen) |
 
 `mcp-docs` und `ingestor` laden dasselbe Embedding-Modell. Es wird beim ersten Start einmal
-heruntergeladen (~200 MB) und im gemeinsamen Volume `models_cache` zwischengespeichert.
-| `api` | FastAPI, Graph, Chat-UI, Volume `api_data` (SQLite) | 8000 (nach außen) |
+heruntergeladen (~200 MB) und im gemeinsamen Volume `models_cache` zwischengespeichert
+(`mcp-docs` zuerst, der Ingestor startet erst, wenn `mcp-docs` gesund ist).
+
+`mcp-docs` ist zusätzlich unter `127.0.0.1:8001` auf dem Host erreichbar (nur lokal, nicht im
+Netzwerk) – für den Eval-Lauf und lokale MCP-Clients wie Claude Desktop.
 
 Der Graph greift **nur über MCP** auf die Dokumente zu, nie direkt auf Qdrant. So bleibt das
 Tool austauschbar und auch von anderen MCP-Clients (z. B. Claude Desktop) nutzbar.
@@ -394,4 +398,6 @@ Diese Punkte waren nicht abgefragt; ich habe sie festgelegt:
 | 2026-12-15 | Phase 3: MCP-Rückgabeformat, zustandsloses HTTP, `/health` am MCP-Server (§6) |
 | 2026-12-15 | Phase 2: Entprell-Regel, Umgang mit gesperrten/kaputten Dateien und fehlendem Ordner, Exit-Codes (§5.1) |
 | 2026-12-15 | Phase 5: API ohne `API_KEY` geschlossen (503), Validierung, ein Turn pro Thread, Keep-alive/Abbruch, `/health`-Format (§7) |
+| 2026-12-15 | Phase 7: MCP-Port 8001 an `127.0.0.1` veröffentlicht (Eval, lokale MCP-Clients) (§3) |
+| 2026-12-15 | Frühere Antworten gehen ohne `[n]`-Marker an die Modelle (Nummern zeigten auf alte Belegliste) |
 | 2026-12-15 | Lokal (außerhalb Docker) `127.0.0.1` statt `localhost` in URLs: unter Windows kostet `localhost` ~2 s pro Anfrage (IPv6-Fehlversuch) |
